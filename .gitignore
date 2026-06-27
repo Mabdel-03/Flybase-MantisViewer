@@ -1,0 +1,30 @@
+# Large single-cell data files (exceed GitHub's 100MB/file limit) — keep on disk, not in git
+*.h5ad
+*.h5
+*.loom
+*.zarr/
+*.bak.h5ad
+
+# Local serve/data staging directories (hold the large .h5ad payloads)
+serve/
+data/
+
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Cloudflare tunnel credentials / generated config (keep only the .template)
+Serving/cloudflared/config.yml
+Serving/cloudflared/*.json
+*.pem
+
+# OS / editor cruft
+.DS_Store
+*.swp

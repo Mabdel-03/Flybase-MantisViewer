@@ -1,0 +1,31 @@
+# cloudflared NAMED-tunnel config for the public cellxgene viewer.
+#
+# Copy this to ~/.cloudflared/config.yml and fill in the placeholders during
+# the one-time interactive setup (see Serving/SETUP_TUNNEL.md). After that the
+# SLURM job runs `cloudflared tunnel run <name>` fully non-interactively.
+#
+#   __TUNNEL_UUID__      the UUID printed by `cloudflared tunnel create <name>`
+#                        (also the basename of the ~/.cloudflared/<UUID>.json creds)
+#   __PUBLIC_HOSTNAME__  your stable free subdomain, e.g. fly-atlas.dpdns.org
+#                        (the same name you pass to `cloudflared tunnel route dns`)
+#   __CXG_PORT__         the public listener port from config/paths.sh
+
+tunnel: __TUNNEL_UUID__
+credentials-file: __HOME__/.cloudflared/__TUNNEL_UUID__.json
+
+# Skip the self-update that can flap the connector / fails without write perms.
+no-autoupdate: true
+# Force HTTP/2 (TCP/7844). QUIC also works on this cluster, but http2 is the
+# deterministic, no-UDP-buffer-warning path. Drop this line to let it auto-pick.
+protocol: http2
+
+ingress:
+  # Everything for the public hostname goes to the local cellxgene Flask server.
+  - hostname: __PUBLIC_HOSTNAME__
+    service: http://127.0.0.1:__CXG_PORT__
+    originRequest:
+      # cellxgene can be slow on big diffexp; don't let the tunnel time out first.
+      connectTimeout: 30s
+      noTLSVerify: true
+  # Anything else → 404 (required catch-all rule).
+  - service: http_status:404
