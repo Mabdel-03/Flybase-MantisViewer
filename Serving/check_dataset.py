@@ -33,6 +33,10 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dataset", type=Path)
     p.add_argument("--profile", choices=["full", "sleek"], default="full")
+    # Shape defaults match the canonical v2 object; override after a data refresh
+    # (different HVG count, cell subsetting, etc.) instead of editing the script.
+    p.add_argument("--expected-n-obs", type=int, default=566254)
+    p.add_argument("--expected-n-vars", type=int, default=3000)
     p.add_argument("--expected-raw-genes", type=int, default=15992)
     p.add_argument("--default-color", default="cell_type_v2")
     return p.parse_args()
@@ -50,8 +54,10 @@ def main() -> None:
 
     a = ad.read_h5ad(args.dataset, backed="r")
     try:
-        check(a.n_obs == 566254, f"n_obs is 566,254 ({a.n_obs:,})")
-        check(a.n_vars == 3000, f"X gene count is 3,000 ({a.n_vars:,})")
+        check(a.n_obs == args.expected_n_obs,
+              f"n_obs is {args.expected_n_obs:,} ({a.n_obs:,})")
+        check(a.n_vars == args.expected_n_vars,
+              f"X gene count is {args.expected_n_vars:,} ({a.n_vars:,})")
         check(getattr(a.X, "dtype", None) == np.dtype("float32"), "X dtype is float32")
         check(a.raw is not None, ".raw is present")
         check(a.raw.shape[1] == args.expected_raw_genes,

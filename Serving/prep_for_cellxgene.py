@@ -166,16 +166,18 @@ def prep(in_path: str, out_path: str, keep_obsm: list[str],
     # --- categorical NaN -> 'unknown' ------------------------------------------
     for c in a.obs.columns:
         s = a.obs[c]
+        if s.dtype == object:
+            # Cast stray object columns to category FIRST so the NaN fill below
+            # also covers them (an object column with NaN would otherwise keep its
+            # NaN, since the fill ran only on already-categorical columns).
+            a.obs[c] = s.astype("category")
+            s = a.obs[c]
         if isinstance(s.dtype, pd.CategoricalDtype):
             if s.isna().any():
                 if "unknown" not in s.cat.categories:
                     a.obs[c] = s.cat.add_categories("unknown")
                 a.obs[c] = a.obs[c].fillna("unknown")
                 print(f"[prep] filled NaN in categorical obs['{c}'] with 'unknown'")
-        elif s.dtype == object:
-            # stray object columns: cast to category so cellxgene treats them as
-            # colorable metadata rather than choking.
-            a.obs[c] = s.astype("category")
 
     # --- confidence flags should be colorable in both full and sleek profiles -----
     _normalize_confidence_flags(a)
