@@ -70,15 +70,20 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
         self._proxy_upstream()
 
     def _serve_asset(self) -> None:
-        asset_name = posixpath.basename(urlsplit(self.path).path)
-        if asset_name not in {"flybase_theme.css", "flybase_theme.js"}:
+        # Serve any file living under the asset dir (so a new theme asset doesn't
+        # need a code change), constrained to that dir to prevent traversal.
+        raw_path = unquote(urlsplit(self.path).path)
+        rel = raw_path.removeprefix("/flybase-ui/")
+        rel = posixpath.normpath(rel).lstrip("/")
+        if rel in {"", "."} or rel.startswith("../") or "/../" in rel:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
 
-        asset_path = self.server.asset_dir / asset_name
+        asset_path = (self.server.asset_dir / rel).resolve()
         try:
+            asset_path.relative_to(self.server.asset_dir)
             data = asset_path.read_bytes()
-        except OSError:
+        except (OSError, ValueError):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
 
@@ -123,11 +128,48 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _proxy_upstream(self) -> None:
-        body = None
+    def _read_request_body(self) -> bytes | None:
+        """Read the request body. Honors Content-Length and chunked transfers.
+
+        cellxgene's frontend POSTs (diffexp, annotations) normally set
+        Content-Length, but a chunked body would otherwise be silently dropped —
+        forwarding an empty body and surfacing an upstream 400/405 to the user.
+        """
         content_length = self.headers.get("Content-Length")
-        if content_length:
-            body = self.rfile.read(int(content_length))
+        if content_length is not None:
+            try:
+                length = int(content_length)
+            except ValueError:
+                return b""
+            return self.rfile.read(length) if length > 0 else b""
+        encoding = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in encoding:
+            return self._read_chunked_body()
+        return None
+
+    def _read_chunked_body(self) -> bytes:
+        chunks = []
+        while True:
+            size_line = self.rfile.readline().strip()
+            if b";" in size_line:
+                size_line = size_line.split(b";", 1)[0]
+            try:
+                size = int(size_line, 16)
+            except ValueError:
+                break
+            if size == 0:
+                # consume the trailing CRLF / trailers
+                while True:
+                    trailer = self.rfile.readline()
+                    if trailer in (b"\r\n", b"\n", b""):
+                        break
+                break
+            chunks.append(self.rfile.read(size))
+            self.rfile.read(2)  # discard the CRLF after each chunk
+        return b"".join(chunks)
+
+    def _proxy_upstream(self) -> None:
+        body = self._read_request_body()
 
         upstream_url = urljoin(self.server.upstream, self.path)
         headers = {
@@ -139,20 +181,17 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
         headers["Host"] = urlsplit(self.server.upstream).netloc
         headers["Accept-Encoding"] = "identity"
         headers["X-Forwarded-Host"] = self.headers.get("Host", "")
-        headers["X-Forwarded-Proto"] = "http"
+        # Preserve the original scheme when we sit behind TLS termination
+        # (e.g. the Cloudflare tunnel), else default to http.
+        headers["X-Forwarded-Proto"] = self.headers.get("X-Forwarded-Proto", "http")
 
         request = Request(upstream_url, data=body, headers=headers, method=self.command)
         try:
-            with urlopen(request, timeout=self.server.timeout_seconds) as response:
-                status = response.status
-                reason = response.reason
-                response_headers = response.headers
-                data = response.read()
+            response = urlopen(request, timeout=self.server.timeout_seconds)
         except HTTPError as err:
-            status = err.code
-            reason = err.reason
-            response_headers = err.headers
-            data = err.read()
+            # Error responses are small; buffer and relay them.
+            self._relay_buffered(err.code, err.reason, err.headers, err.read(), inject=False)
+            return
         except URLError as err:
             message = f"Upstream CELLxGENE is unavailable: {err.reason}".encode()
             self.send_response(HTTPStatus.BAD_GATEWAY)
@@ -163,16 +202,33 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
                 self.wfile.write(message)
             return
 
-        content_type = response_headers.get("Content-Type", "")
-        should_inject = (
-            self.command in {"GET", "HEAD"}
-            and urlsplit(self.path).path in {"", "/"}
-            and "text/html" in content_type
-        )
-        if should_inject:
-            data = self._inject_assets(data)
+        with response:
+            status = response.status
+            reason = response.reason
+            response_headers = response.headers
+            content_type = response_headers.get("Content-Type", "")
+            should_inject = (
+                self.command in {"GET", "HEAD"}
+                and urlsplit(self.path).path in {"", "/"}
+                and "text/html" in content_type
+            )
+            if should_inject:
+                # The root HTML is small and must be rewritten — buffer it.
+                data = self._inject_assets(response.read())
+                self._relay_buffered(status, reason, response_headers, data,
+                                     inject=True)
+            else:
+                # Everything else (large FlatBuffers matrices, diffexp, assets) is
+                # streamed straight through so the proxy never holds the whole
+                # payload in memory.
+                self._relay_streaming(status, reason, response_headers, response)
 
-        self.send_response(status, reason)
+    @staticmethod
+    def _is_bodiless(status: int) -> bool:
+        # 1xx, 204 No Content, and 304 Not Modified MUST NOT carry a body.
+        return status in {204, 304} or 100 <= status < 200
+
+    def _write_pass_headers(self, response_headers: object) -> None:
         for key, value in response_headers.items():
             lower = key.lower()
             if lower in HOP_BY_HOP_HEADERS or lower in {
@@ -182,12 +238,43 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
             }:
                 continue
             self.send_header(key, value)
-        self.send_header("Content-Length", str(len(data)))
-        if should_inject:
+
+    def _relay_buffered(self, status: int, reason: str, response_headers: object,
+                        data: bytes, inject: bool) -> None:
+        self.send_response(status, reason)
+        self._write_pass_headers(response_headers)
+        bodiless = self._is_bodiless(status)
+        if not bodiless:
+            self.send_header("Content-Length", str(len(data)))
+        if inject:
             self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        if self.command != "HEAD":
+        if self.command != "HEAD" and not bodiless:
             self.wfile.write(data)
+
+    def _relay_streaming(self, status: int, reason: str, response_headers: object,
+                         response: object) -> None:
+        self.send_response(status, reason)
+        self._write_pass_headers(response_headers)
+        bodiless = self._is_bodiless(status)
+        upstream_length = response_headers.get("Content-Length")
+        if not bodiless and upstream_length is not None:
+            self.send_header("Content-Length", upstream_length)
+        # When upstream gave no length (and the body isn't bodiless) we close the
+        # connection after the body so the client knows where it ends.
+        close_to_delimit = not bodiless and upstream_length is None
+        if close_to_delimit:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        if self.command == "HEAD" or bodiless:
+            return
+        while True:
+            block = response.read(65536)
+            if not block:
+                break
+            self.wfile.write(block)
+        if close_to_delimit:
+            self.close_connection = True
 
     def _inject_assets(self, data: bytes) -> bytes:
         html = data.decode("utf-8", errors="replace")
@@ -312,7 +399,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--advanced-drawer-enabled", type=_parse_bool, default=True)
     parser.add_argument("--minimal-renderer-enabled", type=_parse_bool, default=True)
     parser.add_argument("--minimal-default-embedding", default="umap")
-    parser.add_argument("--timeout-seconds", type=float, default=120.0)
+    # Large diffexp / matrix fetches on a 566k-cell object can take minutes;
+    # keep the proxy from timing out before cellxgene finishes (it streams the
+    # body through, so a generous ceiling costs nothing for small requests).
+    parser.add_argument("--timeout-seconds", type=float, default=600.0)
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args()
 

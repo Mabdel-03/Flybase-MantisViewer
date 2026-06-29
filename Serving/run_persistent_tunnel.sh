@@ -84,6 +84,33 @@ grep -Fq "service: http://127.0.0.1:${PORT}" "${CLOUDFLARED_CONFIG}" \
 "${CFD_BIN}" tunnel info "${TUNNEL}" >/dev/null 2>&1 \
     || fail "named tunnel '${TUNNEL}' not set up / not authorized (see Serving/SETUP_TUNNEL.md)"
 
+# --- optional: stage dataset (+ sidecar) to node-local scratch -----------------
+# Most valuable for this always-on service: the v2 object loads in ~12 min from
+# networked group storage (~24 MB/s); after a one-time copy to node /scratch
+# (GB/s), every (re)start loads in seconds. Opt in with CXG_STAGE_LOCAL=1.
+STAGE_ROOT=""
+if [[ "${CXG_STAGE_LOCAL:-0}" == "1" ]]; then
+    STAGE_BASE="${CXG_LOCAL_SCRATCH:-/scratch}"
+    [[ -d "${STAGE_BASE}" && -w "${STAGE_BASE}" ]] || STAGE_BASE="${TMPDIR:-/tmp}"
+    STAGE_ROOT="${STAGE_BASE%/}/flybase-cxg-stage-${SLURM_JOB_ID:-$$}"
+    if mkdir -p "${STAGE_ROOT}" && cp -f "${DATASET}" "${STAGE_ROOT}/$(basename "${DATASET}")"; then
+        DATASET="${STAGE_ROOT}/$(basename "${DATASET}")"
+        echo "[pub] staged dataset to ${DATASET}"
+        if [[ "${CXG_UI_MODE}" == "sleek" && "${CXG_MINIMAL_RENDERER_ENABLED}" == "true" \
+              && -d "${CXG_MINIMAL_DATA_DIR}" ]] \
+           && cp -a "${CXG_MINIMAL_DATA_DIR}" "${STAGE_ROOT}/minimal_umap"; then
+            CXG_MINIMAL_DATA_DIR="${STAGE_ROOT}/minimal_umap"
+            echo "[pub] staged sidecar to ${CXG_MINIMAL_DATA_DIR}"
+        fi
+    else
+        echo "[pub] WARN: staging failed; using original dataset path" >&2
+        STAGE_ROOT=""
+    fi
+fi
+# Remove the staged copy when the job exits (SLURM also clears node scratch at
+# allocation end; this is belt-and-suspenders for interactive runs).
+trap '[[ -n "${STAGE_ROOT}" ]] && rm -rf -- "${STAGE_ROOT}"' EXIT
+
 echo "[pub] ========================================================"
 echo "[pub] start $(date)  node=$(hostname)  restart_count=${SLURM_RESTART_COUNT:-0}"
 echo "[pub] dataset=${DATASET}"
@@ -146,8 +173,10 @@ supervisor() {
     }
     wait_origin() {
         # cellxgene must answer locally BEFORE the tunnel forwards traffic to it.
+        # The v2 object loads in ~12 min from networked storage, so wait 20 min
+        # (set CXG_STAGE_LOCAL=1 to stage to node scratch and cut this to seconds).
         local i
-        for i in $(seq 1 300); do   # up to 300*2s = 10 min for the matrix to load
+        for i in $(seq 1 600); do   # up to 600*2s = 20 min for the matrix to load
             kill -0 "${CXG_PID}" 2>/dev/null || return 1
             if [[ "${CXG_UI_MODE}" == "sleek" ]]; then
                 kill -0 "${PROXY_PID}" 2>/dev/null || return 1

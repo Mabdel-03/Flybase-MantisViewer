@@ -130,9 +130,19 @@ def build(args: argparse.Namespace) -> None:
     xy.tofile(out_dir / xy_file)
 
     field_schema = {}
+    skipped = []
     for field in fields:
+        # Skip-with-warning rather than crash: a configured stain/subset field may
+        # be absent (e.g. a --obs-profile sleek copy drops leiden_res0_2/res1) or
+        # non-categorical (a numeric/bool column). Dropping it keeps the sidecar
+        # buildable; the UI simply offers one fewer staining/subset option. This
+        # mirrors the lenient palette-pruning in prep_for_cellxgene.py.
         if field not in adata.obs:
-            raise KeyError(f"obs['{field}'] is required but missing")
+            skipped.append(f"{field} (absent)")
+            continue
+        if not isinstance(adata.obs[field].dtype, pd.CategoricalDtype):
+            skipped.append(f"{field} ({adata.obs[field].dtype}, not categorical)")
+            continue
         categories, codes, counts = categorical_codes(adata.obs[field])
         code_file = f"{safe_name(field)}.uint16.bin"
         codes.tofile(out_dir / code_file)
@@ -146,6 +156,13 @@ def build(args: argparse.Namespace) -> None:
             "codeDtype": "uint16",
             "missingCode": MISSING_CODE,
         }
+    if skipped:
+        print(f"[sidecar] skipped {len(skipped)} field(s): {', '.join(skipped)}", file=sys.stderr)
+    if not field_schema:
+        raise ValueError(
+            "no usable categorical stain/subset fields found in obs; "
+            "check --stain-fields / --subset-fields against the dataset"
+        )
 
     schema = {
         "version": 1,

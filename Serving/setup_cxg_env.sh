@@ -61,8 +61,17 @@ fi
 
 # Python 3.11: cellxgene 1.3.0 supports 3.10-3.12; 3.11 is the safe middle.
 # Avoid 3.13 (cellxgene's pinned deps don't build there yet).
-echo "[setup] creating env with Python 3.11 ..."
-mamba create -p "${CXG_ENV}" -y python=3.11 pip
+# Prefer mamba (fast) but fall back to conda so this works on a base without it.
+if command -v mamba >/dev/null 2>&1; then
+    CREATE_CMD="mamba"
+elif command -v conda >/dev/null 2>&1; then
+    CREATE_CMD="conda"
+else
+    echo "[setup] ERROR: neither mamba nor conda found on PATH after sourcing ${CONDA_INIT_SCRIPT}" >&2
+    exit 1
+fi
+echo "[setup] creating env with Python 3.11 using ${CREATE_CMD} ..."
+"${CREATE_CMD}" create -p "${CXG_ENV}" -y python=3.11 pip
 
 echo "[setup] pip installing cellxgene + cellxgene-gateway (into ${CXG_ENV} by abs path) ..."
 # cellxgene pulls a known-good Flask/anndata stack itself; let it pin. Using the

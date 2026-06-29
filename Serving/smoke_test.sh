@@ -1,12 +1,19 @@
 #!/bin/bash
 #SBATCH -J fly_cxg_smoke
-#SBATCH -t 00:14:00
+#SBATCH -t 00:30:00
 #SBATCH -n 4
 #SBATCH --mem=48G
-#SBATCH -p mit_quicktest
+#SBATCH -p mit_normal
 # One-shot verification that cellxgene can LOAD the prepped v2 h5ad and serve
 # HTTP through the selected UI mode. Launches the viewer, polls its API until
 # ready (or the process dies), reports a verdict, then shuts it down.
+#
+# NOTE on partition/walltime: the full v2 object takes ~12 min to load from
+# networked group storage, which does NOT fit mit_quicktest's 15-min cap (load +
+# probes would be cut off → false TIMEOUT). So this runs on mit_normal with a
+# 30-min walltime. To smoke-test quickly, stage to node scratch first
+# (CXG_STAGE_LOCAL=1, then point CXG_DATASET at the staged copy) or test a small
+# downsampled .h5ad:  sbatch "1 - Platform/Serving/smoke_test.sh" /path/to/small.h5ad
 # Submit:  sbatch "1 - Platform/Serving/smoke_test.sh"
 set -uo pipefail
 
@@ -89,7 +96,11 @@ if [[ "${CXG_UI_MODE}" == "sleek" ]]; then
 fi
 
 VERDICT="TIMEOUT"
-for i in $(seq 1 120); do        # up to ~120 * 4s = 8 min for the matrix to load
+# The full v2 object loads in ~12 min from networked storage; wait well past that
+# (240*4s = 16 min) so we don't false-TIMEOUT mid-load. Fits the 30-min walltime
+# with room for the endpoint probes below. (Staging to node scratch makes the
+# load near-instant — see the header note.)
+for i in $(seq 1 240); do        # up to ~240 * 4s = ~16 min for the matrix to load
     if ! kill -0 "${CXG_PID}" 2>/dev/null; then
         VERDICT="PROCESS_DIED"; break
     fi

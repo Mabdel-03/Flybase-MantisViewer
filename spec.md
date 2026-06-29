@@ -127,6 +127,20 @@ collaborator's browser
 - **GitHub / GitHub Pages is NOT required.** It can only host a static landing page
   that *links* to the viewer — never the backend.
 
+> **As-built note (implementation detail beyond this contract).** The shipped
+> default wraps CELLxGENE in a dark "sleek" UI served by a small reverse proxy:
+> cellxgene runs on `127.0.0.1:5006` and the proxy listens on `5005`. The proxy
+> also injects a **fast WebGL UMAP explorer** for instant metadata recolor on 566k
+> cells. The §1 success criteria are all met, but split across two views: the fast
+> explorer (metadata staining on UMAP) is the landing view, and **gene-expression
+> coloring, t-SNE/PCA-UMAP switching, and differential expression live in the
+> "Full viewer"** (one click, the native CELLxGENE UI), with automatic fallback to
+> the full viewer if the explorer's sidecar can't load. By default the viewer
+> binds the node **loopback** and is reached via an SSH ProxyJump tunnel (genuine
+> isolation); set `CXG_BIND_HOST=0.0.0.0` for the simpler `ssh -L 5005:<node>:5005`
+> form (port then reachable cluster-internally). Set `CXG_UI_MODE=native` to serve
+> plain CELLxGENE with every feature in one view. See `Serving/README.md` §1, §5–6.
+
 ---
 
 ## 5. Reference implementation to build on

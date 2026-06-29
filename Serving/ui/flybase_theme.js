@@ -46,6 +46,10 @@
   let loadPromise = null;
   let loadError = "";
   let advancedOpen = false;
+  // When the minimal sidecar fails to load we fall back to the native CELLxGENE
+  // UI: the custom canvas is removed and native portals are never suppressed, so
+  // the collaborator always has a working viewer (gene search, DE, embeddings).
+  let minimalFallback = false;
   let activeStainField = defaultColor;
   let activeSubsetField = "sex";
   let subsetMode = "include";
@@ -84,24 +88,40 @@
   let dragY = 0;
   const camera = { zoom: 1, panX: 0, panY: 0 };
 
+  // The custom WebGL renderer only "owns" the screen once its sidecar data has
+  // loaded. Until then (and forever, if the load fails) the native CELLxGENE UI
+  // must stay visible and usable — otherwise a sidecar hiccup leaves a dark dead
+  // screen with no escape.
+  function customRendererActive() {
+    return minimalRendererEnabled && !minimalFallback && !!xy && !!schema;
+  }
+
   function setupDocument() {
+    const customActive = customRendererActive();
+    const minimalClass = uiProfile === "minimal" && !minimalFallback;
     document.documentElement.classList.add("flybase-sleek");
-    document.documentElement.classList.toggle("flybase-ui-minimal", uiProfile === "minimal");
+    document.documentElement.classList.toggle("flybase-ui-minimal", minimalClass);
     document.documentElement.classList.toggle("flybase-advanced-open", advancedOpen);
-    document.documentElement.classList.toggle("flybase-custom-renderer", minimalRendererEnabled);
+    document.documentElement.classList.toggle("flybase-custom-renderer", customActive);
     document.documentElement.classList.toggle("flybase-data-ready", !!xy && !!schema);
+    document.documentElement.classList.toggle("flybase-minimal-fallback", minimalFallback);
     if (document.body) {
       document.body.classList.add("flybase-sleek");
-      document.body.classList.toggle("flybase-ui-minimal", uiProfile === "minimal");
+      document.body.classList.toggle("flybase-ui-minimal", minimalClass);
       document.body.classList.toggle("flybase-advanced-open", advancedOpen);
-      document.body.classList.toggle("flybase-custom-renderer", minimalRendererEnabled);
+      document.body.classList.toggle("flybase-custom-renderer", customActive);
       document.body.classList.toggle("flybase-data-ready", !!xy && !!schema);
+      document.body.classList.toggle("flybase-minimal-fallback", minimalFallback);
     }
     suppressNativePortals();
   }
 
   function suppressNativePortals() {
-    const suppress = minimalRendererEnabled && !advancedOpen;
+    // Only hide the native overlays while the custom renderer is genuinely in
+    // control (data loaded, not in fallback, advanced drawer closed). Suppressing
+    // before the sidecar is ready — or after it failed — would hide the only
+    // working UI.
+    const suppress = customRendererActive() && !advancedOpen;
     document.querySelectorAll(".bp3-portal, .bp3-overlay").forEach((node) => {
       if (suppress) {
         node.dataset.flybaseSuppressed = "true";
@@ -165,17 +185,41 @@
     return Array.from(new Set([raw, compact, spaced, compact.toUpperCase(), spaced.toUpperCase()]));
   }
 
+  // Drive CELLxGENE's native "Embedding Choice" control to the configured default
+  // layout. In cellxgene 1.3.0 the chooser is a Blueprint popover opened by a
+  // single button (data-testid="layout-choice"); the embeddings themselves are
+  // radio <input>s whose value is the bare layout name (e.g. "umap", "umap_pca").
+  // There is NO per-embedding testid like "layout-umap", so we must open the
+  // popover and pick the radio by value. Legacy testids are tried first for
+  // forward/backward compatibility; a label-text match is the final fallback.
+  function radioForLayout() {
+    const aliases = layoutAliases(defaultLayout).map((a) => a.toLowerCase());
+    const radios = Array.from(
+      document.querySelectorAll('input[type="radio"]')
+    );
+    return radios.find((radio) => {
+      const value = String(radio.value || "").toLowerCase();
+      if (aliases.includes(value)) return true;
+      // Some builds put the name only in the label text next to the radio.
+      const label = radio.closest("label") || radio.parentElement;
+      const text = label ? buttonText(label).toLowerCase() : "";
+      return aliases.some((alias) => text === alias);
+    });
+  }
+
   function clickDefaultLayout() {
     if (!defaultLayout || nativeLayoutAttempts > 40) return;
     nativeLayoutAttempts += 1;
     const layoutName = defaultLayout.replace(/^X_/, "");
-    const selectors = [
+
+    // (1) Forward-compat: a direct per-embedding testid if a future build adds one.
+    const directSelectors = [
       `[data-testid="${cssEscape("layout-" + layoutName)}"]`,
       `[data-testid="${cssEscape("layout-choice-" + layoutName)}"]`,
       `[data-testid="${cssEscape("layout-" + defaultLayout)}"]`,
       `[data-testid="${cssEscape("layout-choice-" + defaultLayout)}"]`,
     ];
-    for (const selector of selectors) {
+    for (const selector of directSelectors) {
       const direct = document.querySelector(selector);
       if (direct) {
         direct.click();
@@ -183,6 +227,29 @@
         return;
       }
     }
+
+    // (2) cellxgene 1.3.0 path: a radio may already be present (popover open). If
+    // so, pick it. Otherwise open the chooser popover and retry on the next tick.
+    // Only open the popover when the native UI is actually on screen (native mode
+    // or the full viewer drawer open) — in the minimal renderer the custom canvas
+    // draws its own UMAP, so poking the native chooser just spawns a portal that
+    // we immediately suppress.
+    const nativeVisible = !minimalRendererEnabled || minimalFallback || advancedOpen;
+    let radio = radioForLayout();
+    if (!radio && nativeVisible) {
+      const chooser = document.querySelector('[data-testid="layout-choice"]');
+      if (chooser) {
+        chooser.click();
+        radio = radioForLayout();
+      }
+    }
+    if (radio) {
+      if (!radio.checked) radio.click();
+      nativeLayoutAttempts = 999;
+      return;
+    }
+
+    // (3) Last resort: any control whose visible text equals an alias.
     const aliases = layoutAliases(defaultLayout);
     const controls = Array.from(
       document.querySelectorAll('button, [role="button"], [role="menuitem"], .bp3-menu-item')
@@ -429,7 +496,10 @@
       "</div>",
       "</div>",
       '<button type="button" class="flybase-label-toggle" aria-pressed="false" title="Show cell type labels">Labels</button>',
-      '<button type="button" class="flybase-advanced-toggle" aria-pressed="false">Tools</button>',
+      '<button type="button" class="flybase-advanced-toggle" aria-pressed="false"',
+      ' title="Open the full CELLxGENE viewer: search genes, switch embeddings, run differential expression">',
+      "Full viewer</button>",
+      '<span class="flybase-toolbar-hint">Fast explorer — stain by metadata. For genes / DE / t-SNE, open the full viewer.</span>',
     ].join("");
     document.body.appendChild(toolbar);
 
@@ -537,7 +607,7 @@
   }
 
   function renderToolbar() {
-    if (!minimalRendererEnabled) return;
+    if (!minimalRendererEnabled || minimalFallback) return;
     ensureToolbar();
     const stainFields = availableStainFields();
     const subsetFields = availableSubsetFields();
@@ -580,8 +650,13 @@
       ? `${labelsEnabled ? "Hide" : "Show"} ${fieldLabel(activeLabelField)} labels`
       : "Cell type labels are unavailable";
     advancedToggle.hidden = !advancedDrawerEnabled;
-    advancedToggle.textContent = advancedOpen ? "Close" : "Tools";
+    advancedToggle.textContent = advancedOpen ? "Close full viewer" : "Full viewer";
+    advancedToggle.title = advancedOpen
+      ? "Back to the fast metadata explorer"
+      : "Open the full CELLxGENE viewer: search genes, switch embeddings, run differential expression";
     advancedToggle.setAttribute("aria-pressed", String(advancedOpen));
+    const toolbarHint = toolbar.querySelector(".flybase-toolbar-hint");
+    if (toolbarHint) toolbarHint.hidden = advancedOpen || !advancedDrawerEnabled;
     renderSubsetChips();
     renderSubsetPanel();
     updateDirtyState();
@@ -860,7 +935,7 @@
   }
 
   function rebuildRenderBuffers() {
-    if (!xy || !schema || !initGl()) return;
+    if (minimalFallback || !xy || !schema || !initGl()) return;
     const stainMeta = fields.get(activeStainField) || fields.values().next().value;
     if (!stainMeta) return;
     const predicates = buildFilterPredicates();
@@ -977,6 +1052,48 @@
     window.addEventListener("resize", scheduleDraw);
   }
 
+  function showFallbackBanner(message) {
+    let banner = document.querySelector(".flybase-fallback-banner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.className = "flybase-fallback-banner";
+      banner.setAttribute("role", "status");
+      (document.body || document.documentElement).appendChild(banner);
+    }
+    banner.textContent = message;
+    window.setTimeout(() => {
+      if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
+    }, 9000);
+  }
+
+  // Drop out of the custom minimal renderer and hand the screen back to native
+  // CELLxGENE. Idempotent. Called when the sidecar cannot be loaded.
+  function enterNativeFallback(reason) {
+    if (minimalFallback) return;
+    minimalFallback = true;
+    if (portalObserver) {
+      portalObserver.disconnect();
+      portalObserver = null;
+    }
+    // Restore every portal we may have already suppressed before the failure.
+    document.querySelectorAll('[data-flybase-suppressed="true"]').forEach((node) => {
+      delete node.dataset.flybaseSuppressed;
+      node.removeAttribute("aria-hidden");
+      if ("inert" in node) node.inert = false;
+    });
+    if (host && host.parentNode) host.parentNode.removeChild(host);
+    host = canvas = labelLayer = statusNode = null;
+    if (toolbar && toolbar.parentNode) toolbar.parentNode.removeChild(toolbar);
+    toolbar = null;
+    setupDocument();
+    showFallbackBanner(
+      `Fast explorer unavailable (${reason}); using the full CELLxGENE viewer.`
+    );
+    // The native viewer is now visible — make sure it opens on the right layout.
+    nativeLayoutAttempts = 0;
+    scheduleNativeLayoutSync();
+  }
+
   async function loadMinimalData() {
     if (loadPromise) return loadPromise;
     loadPromise = (async () => {
@@ -1026,10 +1143,10 @@
       rebuildRenderBuffers();
     })().catch((error) => {
       loadError = error && error.message ? error.message : String(error);
-      setupDocument();
-      ensureHost();
-      setStatus(`Minimal UMAP failed: ${loadError}`);
-      renderToolbar();
+      // Fall back to the native CELLxGENE viewer: tear down the custom canvas /
+      // toolbar and un-suppress native portals so the collaborator keeps a fully
+      // working UI (gene search, differential expression, embedding switching).
+      enterNativeFallback(loadError);
       throw error;
     });
     return loadPromise;

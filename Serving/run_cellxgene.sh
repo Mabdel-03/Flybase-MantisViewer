@@ -5,9 +5,17 @@
 #SBATCH --mem=48G
 #SBATCH -p mit_normal
 #SBATCH --mail-type=BEGIN,FAIL
+#SBATCH -o fly_cxg_%j.out
 # NOTE: account is mit_general (your default); partition mit_normal caps at 12h.
 # For a longer-lived demo service use mit_preemptable (-p mit_preemptable, 2 days)
 # and accept it may be requeued. Bump --mem if serving several datasets at once.
+#
+# LOG LOCATION: #SBATCH directives cannot expand ${FLY_LOGS} (env vars aren't set
+# at directive-parse time), so a bare `sbatch` writes fly_cxg_<jobid>.out in the
+# directory you submit FROM. To centralize logs under the repo's Logs dir, pass
+# -o on the command line (the dir must already exist):
+#   source config/paths.sh && mkdir -p "$FLY_LOGS"
+#   sbatch -o "$FLY_LOGS/fly_cxg_%j.out" "1 - Platform/Serving/run_cellxgene.sh"
 
 # Flybase — launch the CELLxGENE viewer on a compute node.
 #
@@ -15,9 +23,14 @@
 #   single  : `cellxgene launch <one .h5ad>`        (default; serves v2)
 #   gateway : `cellxgene-gateway` over FLY_SERVE_DIR (serves ALL variants, 1 URL)
 #
-# cellxgene has NO built-in auth and binds 0.0.0.0 on the compute node, which is
-# not publicly reachable. You reach it from your laptop via an SSH tunnel — the
-# tunnel IS the access control. This script prints the exact tunnel command.
+# cellxgene has NO built-in auth and compute nodes have no PUBLIC inbound ports.
+# By default this script binds the viewer to the node's LOOPBACK (CXG_BIND_HOST=
+# 127.0.0.1) and you reach it via an SSH ProxyJump tunnel — so the tunnel is true
+# access control (no other cluster job can reach the port). Set CXG_BIND_HOST=
+# 0.0.0.0 to expose it on the node interface (simpler `ssh -L`, but then other
+# internal cluster jobs CAN reach the unauthenticated viewer). This script prints
+# the exact tunnel command for whichever bind you chose. Gateway mode always
+# binds 0.0.0.0 (cellxgene-gateway ignores the bind host).
 #
 # Usage (from the repo root; quote the spaced bucket dirs):
 #   sbatch "1 - Platform/Serving/run_cellxgene.sh"                         # single, v2 variant
@@ -75,9 +88,58 @@ if [[ ! -f "${CXG_LAUNCHER}" ]]; then
 fi
 CELLXGENE_CMD=( "${PY_BIN}" "${CXG_LAUNCHER}" )
 
+# --- optional: stage the dataset (+ sidecar) to node-local scratch ------------
+# The serve copy lives on networked group storage that reads at ~24 MB/s, so
+# cellxgene's load of the 10 GB v2 object takes ~12 min. Node-local /scratch
+# writes at GB/s and reads near-instantly, so a one-time sequential copy (~7 min,
+# gated by the slow source read) then makes cellxgene load in seconds. Worth it
+# for a long-lived / frequently-restarted service; opt in with CXG_STAGE_LOCAL=1.
+STAGE_ROOT=""
+stage_to_local() {
+    [[ "${CXG_STAGE_LOCAL:-0}" == "1" ]] || return 0
+    local base="${CXG_LOCAL_SCRATCH:-/scratch}"
+    [[ -d "${base}" && -w "${base}" ]] || base="${TMPDIR:-/tmp}"
+    STAGE_ROOT="${base%/}/flybase-cxg-stage-${SLURM_JOB_ID:-$$}"
+    mkdir -p "${STAGE_ROOT}" || { echo "[run] WARN: cannot create ${STAGE_ROOT}; skipping staging" >&2; STAGE_ROOT=""; return 0; }
+    echo "[run] staging dataset to ${STAGE_ROOT} (one-time copy; speeds up load)"
+    local local_ds="${STAGE_ROOT}/$(basename "${DATASET}")"
+    if cp -f "${DATASET}" "${local_ds}"; then
+        DATASET="${local_ds}"
+        echo "[run] dataset staged: ${DATASET}"
+    else
+        echo "[run] WARN: dataset copy failed; using original path" >&2
+    fi
+    if [[ "${CXG_UI_MODE}" == "sleek" && "${CXG_MINIMAL_RENDERER_ENABLED}" == "true" \
+          && -d "${CXG_MINIMAL_DATA_DIR}" ]]; then
+        local local_sidecar="${STAGE_ROOT}/minimal_umap"
+        if cp -a "${CXG_MINIMAL_DATA_DIR}" "${local_sidecar}"; then
+            CXG_MINIMAL_DATA_DIR="${local_sidecar}"
+            echo "[run] sidecar staged: ${CXG_MINIMAL_DATA_DIR}"
+        fi
+    fi
+}
+cleanup_stage() { [[ -n "${STAGE_ROOT}" ]] && rm -rf -- "${STAGE_ROOT}"; }
+stage_to_local
+
 NODE="$(hostname -f 2>/dev/null || hostname)"
+NODE_SHORT="$(hostname -s 2>/dev/null || hostname)"
 # Default to the ORCD/Engaging login node; override by exporting CXG_LOGIN_HOST.
 LOGIN_HINT="${CXG_LOGIN_HOST:-${SLURM_SUBMIT_HOST:-orcd-login001.mit.edu}}"
+
+# The tunnel command depends on where the viewer binds:
+#   * loopback (127.0.0.1, the secure default): the viewer is only reachable on
+#     the node's own loopback, so the forward must terminate THERE — use a
+#     ProxyJump that hops login -> compute and forwards to the node's localhost.
+#   * 0.0.0.0 (opt-in): the port is open on the node's interface, so a plain
+#     login-node forward to <node>:PORT works (but other cluster jobs can also
+#     reach the unauthenticated viewer — see CXG_BIND_HOST in config/paths.sh).
+if [[ "${CXG_BIND_HOST}" == "127.0.0.1" || "${CXG_BIND_HOST}" == "localhost" ]]; then
+    TUNNEL_CMD="ssh -N -J ${USER}@${LOGIN_HINT} -L ${CXG_PORT}:localhost:${CXG_PORT} ${USER}@${NODE_SHORT}"
+    AUTH_NOTE="viewer bound to loopback — only your SSH tunnel can reach it (true isolation)."
+else
+    TUNNEL_CMD="ssh -N -L ${CXG_PORT}:${NODE}:${CXG_PORT} ${USER}@${LOGIN_HINT}"
+    AUTH_NOTE="viewer bound to ${CXG_BIND_HOST} — reachable by other cluster jobs too; the tunnel is convenience, not isolation."
+fi
 
 cat <<BANNER
 
@@ -87,16 +149,19 @@ cat <<BANNER
   node    : ${NODE}
   port    : ${CXG_PORT}
   ui      : ${CXG_UI_MODE}
+  bind    : ${CXG_BIND_HOST}
   dataset : ${DATASET}
   env     : ${CXG_ENV}
 ------------------------------------------------------------------------
   To reach it from YOUR LAPTOP, open a second terminal and run:
 
-      ssh -N -L ${CXG_PORT}:${NODE}:${CXG_PORT} ${USER}@${LOGIN_HINT}
+      ${TUNNEL_CMD}
 
   then browse to:   http://localhost:${CXG_PORT}
-  (leave that ssh running; Ctrl-C it when done. The tunnel is your auth —
-   only people who can SSH to the cluster can connect.)
+  (leave that ssh running; Ctrl-C it when done.)
+  Access: ${AUTH_NOTE}
+  If your site disallows ProxyJump to compute nodes, set CXG_BIND_HOST=0.0.0.0
+  and resubmit to use the plain  ssh -L ${CXG_PORT}:<node>:${CXG_PORT}  form.
 ========================================================================
 
 BANNER
@@ -110,7 +175,7 @@ for embedding in "${CXG_EMBEDDING_LIST[@]}"; do
     embedding="${embedding//[[:space:]]/}"
     [[ -n "${embedding}" ]] && EMBEDDING_ARGS+=( --embedding "${embedding}" )
 done
-COMMON_ARGS=( --host 0.0.0.0 --port "${CXG_PORT}"
+COMMON_ARGS=( --host "${CXG_BIND_HOST}" --port "${CXG_PORT}"
               --X-approximate-distribution normal
               --max-category-items 200
               "${EMBEDDING_ARGS[@]}" )
@@ -120,6 +185,7 @@ CELLXGENE_ARGS=( --X-approximate-distribution normal --max-category-items 200
 cleanup_children() {
     [[ -n "${PROXY_PID:-}" ]] && kill "${PROXY_PID}" 2>/dev/null || true
     [[ -n "${CXG_PID:-}" ]] && kill "${CXG_PID}" 2>/dev/null || true
+    cleanup_stage
 }
 
 wait_for_origin() {
@@ -127,7 +193,11 @@ wait_for_origin() {
     shift
     local pids=( "$@" )
     local i
-    for i in $(seq 1 300); do  # up to 10 min for the full v2 object to load
+    # The full v2 object takes ~12 min to load from networked group storage
+    # (~24 MB/s; HDF5 random access is slower still). Wait generously (600*2s =
+    # 20 min) so the readiness banner reflects reality rather than a false fail.
+    # Local-scratch staging (CXG_STAGE_LOCAL=1) cuts the load to seconds.
+    for i in $(seq 1 600); do
         local pid
         for pid in "${pids[@]}"; do
             kill -0 "${pid}" 2>/dev/null || return 1
@@ -140,6 +210,7 @@ wait_for_origin() {
 
 cleanup_gateway_runtime() {
     [[ -n "${GATEWAY_RUNTIME:-}" ]] && rm -rf -- "${GATEWAY_RUNTIME}"
+    cleanup_stage
 }
 
 run_sleek_single() {
@@ -160,7 +231,7 @@ run_sleek_single() {
     CXG_PID=$!
 
     "${PY_BIN}" "${CXG_SLEEK_PROXY}" \
-        --listen-host 0.0.0.0 \
+        --listen-host "${CXG_BIND_HOST}" \
         --listen-port "${CXG_PORT}" \
         --upstream "http://127.0.0.1:${CXG_INTERNAL_PORT}" \
         --asset-dir "${CXG_UI_ASSET_DIR}" \
@@ -214,7 +285,14 @@ if [[ "${MODE}" == "gateway" ]]; then
     echo "[run] gateway runtime: ${GATEWAY_RUNTIME}"
     export CELLXGENE_LOCATION="${GATEWAY_RUNTIME}/bin/cellxgene"
     export CELLXGENE_DATA="${GATEWAY_RUNTIME}/serve"
+    # No --embedding here ON PURPOSE: the gateway serves several variants that may
+    # not all share the same embeddings, and cellxgene errors on a missing one.
+    # Omitting it lets each dataset surface whichever 2-d embeddings it has (prep
+    # already drops the >2-d ones), which is the robust choice across variants.
     export CELLXGENE_ARGS="--X-approximate-distribution normal --max-category-items 200"
+    # cellxgene-gateway always binds 0.0.0.0 internally (gateway.py); GATEWAY_HOST
+    # only affects generated URLs. So gateway mode is reachable via the same SSH
+    # tunnel as single mode, but CXG_BIND_HOST cannot restrict it to loopback.
     export GATEWAY_HOST="0.0.0.0"
     export GATEWAY_PORT="${CXG_PORT}"
     "${GATEWAY_BIN}"
