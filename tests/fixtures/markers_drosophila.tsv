@@ -1,0 +1,11 @@
+cell_type	gene	gene_id_namespace	direction	weight	organism	tissue_context	source
+Neuron	elav	symbol	positive	1	drosophila	whole_body	user
+Neuron	nSyb	symbol	positive	1	drosophila	whole_body	user
+Neuron	brp	symbol	positive	0.8	drosophila	whole_body	user
+Glia	repo	symbol	positive	1	drosophila	whole_body	user
+Glia	Gs2	symbol	positive	0.9	drosophila	whole_body	user
+Muscle	Mhc	symbol	positive	1	drosophila	whole_body	user
+Muscle	Act88F	symbol	positive	1	drosophila	whole_body	user
+Fat body	Lsp1alpha	symbol	positive	1	drosophila	whole_body	user
+Epithelial cell	grh	symbol	positive	1	drosophila	whole_body	user
+Hemocyte	Hml	symbol	positive	1	drosophila	whole_body	user

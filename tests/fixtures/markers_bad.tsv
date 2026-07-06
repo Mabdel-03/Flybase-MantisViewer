@@ -1,0 +1,7 @@
+cell_type	gene	direction
+Neuron	elav	positive
+	repo	positive
+Glia		positive
+Muscle	Mhc	sideways
+=cmd|calc	evil	positive
+Neuron	elav	positive

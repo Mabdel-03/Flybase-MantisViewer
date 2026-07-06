@@ -10,4 +10,7 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-from . import manifests, presets, validate  # noqa: F401
+from . import manifests, markers, models, presets, references, validate  # noqa: F401
+from .intake import inspect_upload  # noqa: F401
+from .markers import load_marker_net, validate_marker_file  # noqa: F401
+from .references import GeneMapper, load_reference_registry, resolve_reference  # noqa: F401
