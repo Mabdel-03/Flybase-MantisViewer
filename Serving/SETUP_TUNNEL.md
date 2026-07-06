@@ -115,7 +115,7 @@ Watch it come up:
 
 ```bash
 squeue -u $USER -n fly_cxg_pub
-tail -f "0 - Data Prep/outputs/Logs/"fly_cxg_pub_*.log    # look for "cellxgene is serving locally; starting tunnel"
+tail -f "0 - Data Prep/outputs/logs/"fly_cxg_pub_*.log    # look for "cellxgene is serving locally; starting tunnel"
 ```
 
 Then open `https://<HOSTNAME>` — you should hit the email-PIN gate, then the

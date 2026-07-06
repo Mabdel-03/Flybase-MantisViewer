@@ -26,7 +26,7 @@ What this does (and why), all on a COPY — originals under outputs/ are untouch
 
 Usage (from the repo root; quote the spaced bucket dirs):
   python "1 - Platform/Serving/prep_for_cellxgene.py" \
-      --in  "0 - Data Prep/outputs/03_Integrated/sex/fly_annotated.h5ad" \
+      --in  "0 - Data Prep/outputs/stage3_integrations/variants/sex/fly_annotated.h5ad" \
       --out "1 - Platform/serve/sex/fly_annotated.h5ad"
   # optional: --drop-raw  --keep-obsm X_umap,X_tsne  --title "AFCA - sex"
   # optional UI profile: --obs-profile sleek  (hide legacy/noisy metadata columns)

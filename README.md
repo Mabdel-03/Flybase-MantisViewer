@@ -62,7 +62,7 @@ bash "1 - Platform/Serving/setup_cxg_env.sh"
 
 # 2. Prep a serve-ready v2 copy (originals under 0 - Data Prep/outputs are untouched).
 python "1 - Platform/Serving/prep_for_cellxgene.py" \
-  --in  "0 - Data Prep/outputs/03_Integrated/sweep/scale_dataset/annotate_v2/fly_annotated_v2.h5ad" \
+  --in  "0 - Data Prep/outputs/stage5_annotations/combined_scale_dataset/annotate_v2/fly_annotated_v2.h5ad" \
   --out "1 - Platform/serve/v2/fly_annotated_v2.h5ad" \
   --title "FCA/AFCA whole body - v2" --cast-x-float32
 

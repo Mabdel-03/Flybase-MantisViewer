@@ -1,7 +1,7 @@
 # Serving — a self-hosted CELLxGENE browser for the FCA/AFCA fly atlas
 
 Serve the processed FCA/AFCA *Drosophila* whole-body atlas
-(`0 - Data Prep/outputs/03_Integrated/.../fly_annotated_v2.h5ad`, produced by the
+(`0 - Data Prep/outputs/stage5_annotations/.../fly_annotated_v2.h5ad`, produced by the
 sibling `0 - Data Prep` stage) as an interactive **CZ CELLxGENE Annotate** viewer
 so collaborators can explore cells, color by genes/metadata, and run live
 differential expression.
@@ -93,7 +93,7 @@ bash "1 - Platform/Serving/setup_cxg_env.sh"        # ~a few minutes; --force to
 # 3b. Prep the serve-ready v2 copy (originals under 0 - Data Prep/outputs are never touched).
 #     Keeps .raw (all ~16k genes browsable), keeps the 3 two-d embeddings, casts X to float32.
 python "1 - Platform/Serving/prep_for_cellxgene.py" \
-  --in  "0 - Data Prep/outputs/03_Integrated/sweep/scale_dataset/annotate_v2/fly_annotated_v2.h5ad" \
+  --in  "0 - Data Prep/outputs/stage5_annotations/combined_scale_dataset/annotate_v2/fly_annotated_v2.h5ad" \
   --out "1 - Platform/serve/v2/fly_annotated_v2.h5ad" \
   --title "FCA/AFCA whole body - v2" \
   --cast-x-float32
@@ -169,7 +169,7 @@ sbatch -o "$FLY_LOGS/fly_cxg_%j.out" "1 - Platform/Serving/run_cellxgene.sh" sin
 > **Log location.** `#SBATCH` directives can't expand `${FLY_LOGS}`, so a **bare**
 > `sbatch` writes `fly_cxg_<jobid>.out` in the directory you submit from. Pass
 > `-o "$FLY_LOGS/fly_cxg_%j.out"` (as above) to centralize logs under
-> `0 - Data Prep/outputs/Logs/`. Find the job/node with `squeue -u $USER -n fly_cxg`.
+> `0 - Data Prep/outputs/logs/`. Find the job/node with `squeue -u $USER -n fly_cxg`.
 
 ### Connect
 

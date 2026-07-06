@@ -39,11 +39,11 @@ needed for self-hosting); spatial or multimodal views; building a custom fronten
 **Object to serve (do not modify the original):**
 
 ```
-0 - Data Prep/outputs/03_Integrated/sweep/scale_dataset/annotate_v2/fly_annotated_v2.h5ad
+0 - Data Prep/outputs/stage5_annotations/combined_scale_dataset/annotate_v2/fly_annotated_v2.h5ad
 ```
 
 Full path on Engaging:
-`/orcd/data/lhtsai/001/mabdel03/Flybase/0 - Data Prep/outputs/03_Integrated/sweep/scale_dataset/annotate_v2/fly_annotated_v2.h5ad`
+`/orcd/data/lhtsai/001/mabdel03/Flybase/0 - Data Prep/outputs/stage5_annotations/combined_scale_dataset/annotate_v2/fly_annotated_v2.h5ad`
 (**17.2 GB on disk**, AnnData / HDF5).
 
 ### What's in it
@@ -257,7 +257,7 @@ Drive against this ordered checklist; each has a concrete check.
   unified `cell_type_v2` schema. Source atlases: Li lab; Lu et al., *Science* 2023
   (AFCA). Processing: an adapted ROSMAP *Transcriptomics* Stage-3
   integration→batch-correction→clustering→annotation pipeline (this repo).
-- **Object:** `0 - Data Prep/outputs/03_Integrated/sweep/scale_dataset/annotate_v2/fly_annotated_v2.h5ad`.
+- **Object:** `0 - Data Prep/outputs/stage5_annotations/combined_scale_dataset/annotate_v2/fly_annotated_v2.h5ad`.
 - **Reference implementation:** `Serving/README.md` (overview),
   `Serving/prep_for_cellxgene.py`, `Serving/run_cellxgene.sh`,
   `Serving/smoke_test.sh`, `Serving/SETUP_TUNNEL.md`, `config/paths.sh`.
