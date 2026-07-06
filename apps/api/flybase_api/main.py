@@ -17,7 +17,15 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import load_settings
 from .db import init_db
-from .routers import health, markers, processing_plans, references, uploads
+from .routers import (
+    datasets,
+    health,
+    markers,
+    processing_plans,
+    references,
+    uploads,
+    viewer_sessions,
+)
 
 
 @asynccontextmanager
@@ -35,6 +43,8 @@ def create_app() -> FastAPI:
     app.include_router(markers.router)
     app.include_router(uploads.router)
     app.include_router(processing_plans.router)
+    app.include_router(datasets.router)
+    app.include_router(viewer_sessions.router)
 
     # Serve the built SPA (apps/web/dist) from the same process, if present.
     settings = load_settings()
