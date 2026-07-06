@@ -44,11 +44,15 @@ def _plan():
     )
 
 
-def test_full_chain_produces_valid_analysis_and_viewer(tiny_adata):
+def test_full_chain_produces_valid_analysis_and_viewer(tiny_adata, tmp_path):
     plan = _plan()
     params = {"marker_file": str(MARKERS), "batch_key": "sample_id", "annotation_cluster_key": "leiden_res0_5"}
 
     analysis = run_plan_in_process(tiny_adata.copy(), plan, params=params, config_root=CONFIGS)
+    # Round-trip through h5ad on disk — catches uns/obsm serialization bugs the
+    # in-memory object would hide (e.g. list-of-dicts in uns).
+    analysis.write_h5ad(tmp_path / "analysis.h5ad")
+    analysis = ad.read_h5ad(tmp_path / "analysis.h5ad")
 
     # §11.1 analysis contract
     ar = validate_analysis_h5ad(analysis)
@@ -57,7 +61,8 @@ def test_full_chain_produces_valid_analysis_and_viewer(tiny_adata):
     assert "X_umap" in analysis.obsm and "X_pca" in analysis.obsm
     assert "cell_type" in analysis.obs
     # Harmony genuinely ran on the batched fixture and clustering used it.
-    assert analysis.uns["flybase_processing"]["integration"]["ran"] is True
+    # (bool() because h5ad round-trip yields numpy bools, not Python True.)
+    assert bool(analysis.uns["flybase_processing"]["integration"]["ran"]) is True
     assert "X_harmony" in analysis.obsm
     assert analysis.uns["flybase_processing"]["clustering"]["use_rep"] == "X_harmony"
 

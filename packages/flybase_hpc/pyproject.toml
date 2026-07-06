@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flybase-hpc"
+version = "0.1.0"
+description = "Flybase HPC adapters: Slurm/local execution, script rendering, status mapping."
+requires-python = ">=3.11"
+dependencies = ["flybase-shared>=0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["flybase_hpc*"]

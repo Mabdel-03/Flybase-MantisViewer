@@ -21,6 +21,7 @@ from .routers import (
     datasets,
     health,
     markers,
+    processing_jobs,
     processing_plans,
     references,
     uploads,
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(markers.router)
     app.include_router(uploads.router)
     app.include_router(processing_plans.router)
+    app.include_router(processing_jobs.router)
     app.include_router(datasets.router)
     app.include_router(viewer_sessions.router)
 

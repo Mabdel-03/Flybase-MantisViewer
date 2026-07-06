@@ -118,15 +118,17 @@ def marker_annotation(adata: Any, cfg: StageConfig) -> Any:
     adata.obs["cell_type_annotation_method"] = scorer
     adata.obs["annotation_cluster_key"] = cluster_key
 
-    label_table = pd.DataFrame(
-        {"cluster": list(labels), "cell_type": list(labels.values()),
-         "confidence": [confidences[c] for c in labels]}
-    )
+    # Store the label table as a column-dict (homogeneous lists), NOT records:
+    # anndata cannot serialize a list-of-dicts into uns/h5ad.
     adata.uns["flybase_annotation"] = {
         "ran": True, "method": scorer, "cluster_key": cluster_key,
         "n_types_in_panel": int(net_df["source"].nunique()),
         "n_markers_mapped": int(len(net_df)),
-        "cluster_label_table": label_table.to_dict(orient="records"),
+        "cluster_label_table": {
+            "cluster": list(labels),
+            "cell_type": list(labels.values()),
+            "confidence": [float(confidences[c]) for c in labels],
+        },
     }
     n_unknown = int((adata.obs["cell_type"].astype(str).str.startswith(("Unknown", "Low-confidence"))).sum())
     print(f"[annotation] {scorer}: labeled {adata.n_obs - n_unknown}/{adata.n_obs} cells confidently "
