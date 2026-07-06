@@ -11,7 +11,8 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -49,10 +50,23 @@ def create_app() -> FastAPI:
     app.include_router(viewer_sessions.router)
 
     # Serve the built SPA (apps/web/dist) from the same process, if present.
+    # /api and /viewer are already registered (they match first); /assets is a
+    # static mount; every other path falls back to index.html so client-side
+    # routes (e.g. /processing) work on refresh/deep-link.
     settings = load_settings()
     web_dist = Path(__file__).resolve().parents[2] / "web" / "dist"
     if settings.serve_web and web_dist.exists():
-        app.mount("/", StaticFiles(directory=str(web_dist), html=True), name="web")
+        index_html = web_dist / "index.html"
+        app.mount("/assets", StaticFiles(directory=str(web_dist / "assets")), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str):
+            if full_path.startswith(("api/", "viewer/")):
+                raise HTTPException(status_code=404)
+            candidate = web_dist / full_path
+            if full_path and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(index_html)
 
     return app
 

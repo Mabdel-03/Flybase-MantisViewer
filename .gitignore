@@ -40,6 +40,7 @@ Serving/cloudflared/*.json
 node_modules/
 apps/web/dist/
 apps/web/.vite/
+*.tsbuildinfo
 # Generated TS types (regenerated from schemas by scripts/gen_ts_types.sh)
 apps/web/src/lib/generated/
 

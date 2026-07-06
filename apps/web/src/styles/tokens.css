@@ -1,0 +1,50 @@
+/* Ported from Serving/ui/flybase_theme.css so the platform SPA and the embedded
+   viewer share one visual language. */
+:root {
+  --fly-bg: #0a0b0d;
+  --fly-panel: #14161a;
+  --fly-panel-2: #1b1e24;
+  --fly-border: #2a2e36;
+  --fly-text: #e6e9ef;
+  --fly-muted: #9aa3b2;
+  --fly-accent: #62d4c6;
+  --fly-accent-dim: #3a8a80;
+  --fly-danger: #e06c75;
+  --fly-ok: #7fd88f;
+  --fly-warn: #e5c07b;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--fly-bg);
+  color: var(--fly-text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--fly-accent); }
+button {
+  background: var(--fly-panel-2);
+  color: var(--fly-text);
+  border: 1px solid var(--fly-border);
+  border-radius: 6px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 14px;
+}
+button:hover:not(:disabled) { border-color: var(--fly-accent-dim); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary { background: var(--fly-accent-dim); border-color: var(--fly-accent); color: #001; font-weight: 600; }
+input, select {
+  background: var(--fly-panel); color: var(--fly-text);
+  border: 1px solid var(--fly-border); border-radius: 6px; padding: 8px 10px; font-size: 14px;
+}
+.panel { background: var(--fly-panel); border: 1px solid var(--fly-border); border-radius: 10px; padding: 16px; }
+.muted { color: var(--fly-muted); }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--fly-border); }
+.tag.ok { color: var(--fly-ok); border-color: var(--fly-ok); }
+.tag.off { color: var(--fly-muted); }
+.tag.warn { color: var(--fly-warn); border-color: var(--fly-warn); }
+.row { display: flex; gap: 12px; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+code { background: var(--fly-panel-2); padding: 1px 5px; border-radius: 4px; }
