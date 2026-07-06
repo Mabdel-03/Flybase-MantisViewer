@@ -16,12 +16,21 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Verified-compatible processing stack (flybase-proc env). The upper pins matter:
+# numpy>=2 + numba>=0.61 break decoupler 1.x's njit GSVA import, and decoupler>=2
+# renames run_ora/run_aucell. decoupler is optional at runtime — the annotation
+# stage falls back to scanpy's sc.tl.score_genes when it is absent.
 stages = [
-    "scanpy>=1.9",
-    "anndata>=0.9",
+    "scanpy>=1.10,<1.11",
+    "anndata>=0.10,<0.11",
+    "numpy>=1.26,<2",
+    "numba>=0.60,<0.61",
     "harmonypy>=0.0.9",
-    "decoupler>=1.4",
     "scikit-misc>=0.2",
+    "leidenalg>=0.10",
+]
+annotation-decoupler = [
+    "decoupler>=1.7,<2",
 ]
 
 [project.scripts]
