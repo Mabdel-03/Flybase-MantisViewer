@@ -1,0 +1,48 @@
+"""Flybase platform API — the FastAPI orchestrator.
+
+Serves ``/api/*`` typed actions and (when built) the static web SPA from the same
+process, so the Engaging deployment is one uvicorn behind one tunnel. Stays light:
+no scanpy/anndata imports here — the SDK renders Slurm bundles and the stage
+bodies run in their own env on the HPC.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from . import __version__
+from .config import load_settings
+from .db import init_db
+from .routers import health, markers, processing_plans, references, uploads
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Ensure the schema exists for local/dev runs (prod uses Alembic explicitly).
+    init_db()
+    yield
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Flybase Platform API", version=__version__, lifespan=lifespan)
+
+    app.include_router(health.router)
+    app.include_router(references.router)
+    app.include_router(markers.router)
+    app.include_router(uploads.router)
+    app.include_router(processing_plans.router)
+
+    # Serve the built SPA (apps/web/dist) from the same process, if present.
+    settings = load_settings()
+    web_dist = Path(__file__).resolve().parents[2] / "web" / "dist"
+    if settings.serve_web and web_dist.exists():
+        app.mount("/", StaticFiles(directory=str(web_dist), html=True), name="web")
+
+    return app
+
+
+app = create_app()
