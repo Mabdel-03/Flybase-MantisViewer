@@ -1,0 +1,22 @@
+# Generic Drosophila single-cell RNA preset. The fly-specific values here are
+# exactly those already proven in 0 - Data Prep/workflow (integrate_annotate.py
+# mito_prefix "mt:", ribo RpL/RpS; annotate_v2.py CSV markers -> decoupler).
+preset_id: generic_drosophila_scRNA
+organism: drosophila
+assay: single_cell_rna
+gene_id_namespace: symbol
+
+qc:
+  mito_prefix: "mt:"          # fly mito genes are mt:CoI, mt:ND1, ... (no "MT-")
+  ribo_prefixes: ["RpL", "RpS"]
+  hb_regex: null              # fly has no hemoglobin
+  mt_pct_threshold: 15.0
+
+batch:
+  key: null                   # no baked cohort batch key; user selects if present
+
+annotation:
+  method: aucell              # matches the working 0 - Data Prep annotate_v2 path
+  marker_file: references/markers/fca_markers_by_celltype.csv
+  marker_format: csv
+  marker_gene_namespace: symbol

@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "Assay": {
+      "enum": [
+        "single_cell_rna",
+        "single_nucleus_rna",
+        "unknown"
+      ],
+      "title": "Assay",
+      "type": "string"
+    },
+    "GeneIdNamespace": {
+      "enum": [
+        "symbol",
+        "ensembl",
+        "fbgn",
+        "entrez",
+        "mixed",
+        "unknown"
+      ],
+      "title": "GeneIdNamespace",
+      "type": "string"
+    },
+    "InputKind": {
+      "enum": [
+        "fastq_bundle",
+        "cellranger_h5",
+        "cellbender_h5",
+        "h5ad_counts",
+        "h5ad_processed",
+        "mixed",
+        "unknown"
+      ],
+      "title": "InputKind",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "assay": {
+      "$ref": "#/$defs/Assay",
+      "default": "unknown"
+    },
+    "dataset_input_id": {
+      "title": "Dataset Input Id",
+      "type": "string"
+    },
+    "gene_id_namespace": {
+      "$ref": "#/$defs/GeneIdNamespace",
+      "default": "unknown"
+    },
+    "input_kind": {
+      "$ref": "#/$defs/InputKind",
+      "default": "unknown"
+    },
+    "marker_file_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Marker File Id"
+    },
+    "needs_annotation": {
+      "default": true,
+      "title": "Needs Annotation",
+      "type": "boolean"
+    },
+    "needs_cellbender": {
+      "default": false,
+      "title": "Needs Cellbender",
+      "type": "boolean"
+    },
+    "needs_cellranger": {
+      "default": false,
+      "title": "Needs Cellranger",
+      "type": "boolean"
+    },
+    "needs_processing": {
+      "default": true,
+      "title": "Needs Processing",
+      "type": "boolean"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism",
+      "default": "unknown"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reference_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Id"
+    },
+    "sample_sheet_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sample Sheet Id"
+    },
+    "upload_id": {
+      "title": "Upload Id",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataset_input_id",
+    "upload_id",
+    "project_id"
+  ],
+  "title": "DatasetInput",
+  "type": "object"
+}

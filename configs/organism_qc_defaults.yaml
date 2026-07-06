@@ -1,0 +1,16 @@
+# Fallback QC gene-role patterns, applied only when a preset leaves qc.* null.
+# Prevents the silent-zero-mito failure: fly mito genes carry no "MT-" prefix, so
+# a human default would compute pct_counts_mt = 0 for every fly cell.
+organisms:
+  human:
+    mito_prefix: "MT-"
+    ribo_prefixes: ["RPS", "RPL"]
+    hb_regex: "^HB[^P]"
+  mouse:
+    mito_prefix: "mt-"
+    ribo_prefixes: ["Rps", "Rpl"]
+    hb_regex: "^Hb[^p]"
+  drosophila:
+    mito_prefix: "mt:"
+    ribo_prefixes: ["RpL", "RpS"]
+    hb_regex: null

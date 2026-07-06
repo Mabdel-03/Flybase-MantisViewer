@@ -1,0 +1,42 @@
+# Slurm resource profiles, CORRECTED for the real MIT Engaging caps (verified via
+# sinfo). Build_Plan §15.3's examples are illegal here: large_cpu=1440m (24h) >
+# mit_normal's 12h cap; cellbender_gpu=720m (12h) > mit_normal_gpu's 6h cap. And
+# whole-atlas integration realistically needs 2-day + ~350-500 GB (ROSMAP used
+# 500G), not 128 GB. Partition caps: mit_normal<=720m, mit_normal_gpu<=360m,
+# mit_quicktest<=15m, pi_lhtsai<=2880m, mit_preemptable<=2880m.
+#
+# Do NOT hardcode these in code — partition names/limits change; the planner reads
+# this file and the HPC adapter validates time_minutes against the caps below.
+partition_time_caps_minutes:
+  mit_quicktest: 15
+  mit_normal: 720
+  mit_normal_gpu: 360
+  pi_lhtsai: 2880
+  mit_preemptable: 2880
+
+profiles:
+  small_cpu:        {partition: mit_normal,     cpus: 2,  mem_gb: 8,   time_minutes: 30,   gpus: 0}
+  quicktest:        {partition: mit_quicktest,  cpus: 4,  mem_gb: 16,  time_minutes: 15,   gpus: 0}
+  medium_cpu:       {partition: mit_normal,     cpus: 8,  mem_gb: 64,  time_minutes: 480,  gpus: 0}
+  large_cpu:        {partition: mit_normal,     cpus: 16, mem_gb: 128, time_minutes: 700,  gpus: 0}
+  # Whole-atlas integration/annotation: 2-day + big RAM on the PI partition.
+  integration_xl:   {partition: pi_lhtsai,      cpus: 32, mem_gb: 400, time_minutes: 2880, gpus: 0}
+  cellbender_gpu:   {partition: mit_normal_gpu, cpus: 4,  mem_gb: 32,  time_minutes: 360,  gpus: 1}
+  cellbender_gpu_long: {partition: pi_lhtsai,   cpus: 8,  mem_gb: 64,  time_minutes: 2880, gpus: 1}
+  cellranger:       {partition: mit_normal,     cpus: 16, mem_gb: 96,  time_minutes: 700,  gpus: 0}
+  viewer:           {partition: mit_normal,     cpus: 4,  mem_gb: 48,  time_minutes: 700,  gpus: 0}
+
+# Stage -> default profile. The planner may promote memory/time from n_obs.
+stage_profiles:
+  validate_input: small_cpu
+  convert_counts_to_h5ad: medium_cpu
+  qc_metrics: medium_cpu
+  qc_filter: medium_cpu
+  doublet_detection: medium_cpu
+  normalization_hvg_pca: medium_cpu
+  batch_integration: integration_xl
+  neighbors_clustering_umap: integration_xl
+  marker_annotation: medium_cpu
+  viewer_prep: medium_cpu
+  cellranger_count: cellranger
+  cellbender_remove_background: cellbender_gpu

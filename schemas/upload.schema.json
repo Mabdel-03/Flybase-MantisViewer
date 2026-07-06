@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "UploadProtocol": {
+      "enum": [
+        "tus",
+        "multipart",
+        "local_path_dev"
+      ],
+      "title": "UploadProtocol",
+      "type": "string"
+    },
+    "UploadStatus": {
+      "enum": [
+        "created",
+        "uploading",
+        "uploaded",
+        "inspected",
+        "rejected",
+        "materialized"
+      ],
+      "title": "UploadStatus",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "completed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Completed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "file_count": {
+      "default": 0,
+      "title": "File Count",
+      "type": "integer"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/UploadStatus",
+      "default": "created"
+    },
+    "total_bytes": {
+      "default": 0,
+      "title": "Total Bytes",
+      "type": "integer"
+    },
+    "upload_id": {
+      "title": "Upload Id",
+      "type": "string"
+    },
+    "upload_protocol": {
+      "$ref": "#/$defs/UploadProtocol",
+      "default": "local_path_dev"
+    }
+  },
+  "required": [
+    "upload_id",
+    "project_id",
+    "created_by",
+    "created_at"
+  ],
+  "title": "Upload",
+  "type": "object"
+}

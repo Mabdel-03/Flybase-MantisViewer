@@ -1,0 +1,54 @@
+# Neutral, organism-free base. Every preset deep-merges OVER this file, and the
+# `custom` preset IS this file. Fields left null MUST be supplied at plan time
+# (organism, assay, reference_id, gene_id_namespace) or resolved from the
+# organism_qc_defaults table. No human/ROSMAP assumption may live here.
+preset_id: custom
+organism: null            # human | mouse | drosophila | other  (required at plan time)
+assay: null               # single_cell_rna | single_nucleus_rna  (required)
+reference_id: null        # required when a reference is needed (cellranger / gene mapping)
+gene_id_namespace: null   # symbol | ensembl | fbgn | entrez
+
+qc:
+  mito_prefix: null       # organism-specific; null -> resolved from organism_qc_defaults
+  ribo_prefixes: []
+  hb_regex: null          # null -> skip the hemoglobin qc_var entirely
+  counts_low_pct: 2.0
+  counts_high_pct: 98.0
+  genes_low_pct: 2.0
+  mt_pct_threshold: 20.0  # §10.5 default for scRNA
+  min_genes_floor: 200
+
+doublets:
+  method: scDblFinder     # R/scDblFinder (owner decision: keep the R stack)
+  per_sample: true
+  seed: 123
+
+normalization:
+  target_sum: null        # null -> scanpy default (median library size)
+  log1p: true
+  n_hvgs: 2000
+  hvg_flavor: seurat_v3
+  n_pcs: 30
+  scale: false
+
+batch:
+  key: null               # null -> integration skipped, with reason (§10.9)
+  derive_rules: []        # list of {target, from, regex} to derive batch columns
+
+integration:
+  method: harmony
+  harmony_theta: 2.0
+
+clustering:
+  neighbor_metric: cosine
+  n_neighbors: 15
+  leiden_resolutions: [0.2, 0.5, 1.0]
+  umap_min_dist: 0.15
+  annotation_cluster_key: leiden_res0_5
+
+annotation:
+  method: ora             # ora | aucell  (both via decoupler)
+  marker_file: null       # path to a TSV/CSV marker file (Build_Plan §7)
+  marker_format: tsv      # tsv | csv | rds(legacy)
+  marker_gene_namespace: symbol
+  min_marker_map_fraction: 0.30  # §7.3: below this the plan blocks / needs override

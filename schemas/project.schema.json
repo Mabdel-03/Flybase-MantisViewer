@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "owner_user_id": {
+      "title": "Owner User Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "visibility": {
+      "default": "private",
+      "title": "Visibility",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "owner_user_id",
+    "created_at"
+  ],
+  "title": "Project",
+  "type": "object"
+}

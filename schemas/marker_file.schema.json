@@ -1,0 +1,97 @@
+{
+  "$defs": {
+    "GeneIdNamespace": {
+      "enum": [
+        "symbol",
+        "ensembl",
+        "fbgn",
+        "entrez",
+        "mixed",
+        "unknown"
+      ],
+      "title": "GeneIdNamespace",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "format_version": {
+      "default": "flybase_marker_v1",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "gene_id_namespace": {
+      "$ref": "#/$defs/GeneIdNamespace",
+      "default": "symbol"
+    },
+    "marker_file_id": {
+      "title": "Marker File Id",
+      "type": "string"
+    },
+    "n_cell_types": {
+      "default": 0,
+      "title": "N Cell Types",
+      "type": "integer"
+    },
+    "n_markers": {
+      "default": 0,
+      "title": "N Markers",
+      "type": "integer"
+    },
+    "n_markers_mapped_to_reference": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "N Markers Mapped To Reference"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism",
+      "default": "unknown"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "validated": {
+      "default": false,
+      "title": "Validated",
+      "type": "boolean"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "marker_file_id",
+    "project_id",
+    "path"
+  ],
+  "title": "MarkerFile",
+  "type": "object"
+}

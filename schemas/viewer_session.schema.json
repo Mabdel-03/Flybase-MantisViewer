@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "ViewerMode": {
+      "enum": [
+        "sleek",
+        "native",
+        "gateway_dev"
+      ],
+      "title": "ViewerMode",
+      "type": "string"
+    },
+    "ViewerSessionStatus": {
+      "enum": [
+        "starting",
+        "ready",
+        "failed",
+        "stopped",
+        "expired"
+      ],
+      "title": "ViewerSessionStatus",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "internal_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Internal Url"
+    },
+    "last_accessed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Accessed At"
+    },
+    "mode": {
+      "$ref": "#/$defs/ViewerMode",
+      "default": "sleek"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "proxy_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proxy Url"
+    },
+    "slurm_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Slurm Id"
+    },
+    "status": {
+      "$ref": "#/$defs/ViewerSessionStatus",
+      "default": "starting"
+    },
+    "viewer_session_id": {
+      "title": "Viewer Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "viewer_session_id",
+    "dataset_id",
+    "project_id",
+    "created_at"
+  ],
+  "title": "ViewerSession",
+  "type": "object"
+}

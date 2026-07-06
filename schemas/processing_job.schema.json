@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "waiting_for_decision",
+        "succeeded",
+        "failed",
+        "canceled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    },
+    "SlurmJobRef": {
+      "additionalProperties": false,
+      "properties": {
+        "array_spec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Array Spec"
+        },
+        "slurm_id": {
+          "title": "Slurm Id",
+          "type": "string"
+        },
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "slurm_id"
+      ],
+      "title": "SlurmJobRef",
+      "type": "object"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "current_stage": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Stage"
+    },
+    "failure_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Failure Summary"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "processing_job_id": {
+      "title": "Processing Job Id",
+      "type": "string"
+    },
+    "processing_plan_id": {
+      "title": "Processing Plan Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "slurm_jobs": {
+      "items": {
+        "$ref": "#/$defs/SlurmJobRef"
+      },
+      "title": "Slurm Jobs",
+      "type": "array"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus",
+      "default": "queued"
+    },
+    "submitted_by": {
+      "title": "Submitted By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "processing_job_id",
+    "processing_plan_id",
+    "project_id",
+    "submitted_by",
+    "created_at"
+  ],
+  "title": "ProcessingJob",
+  "type": "object"
+}

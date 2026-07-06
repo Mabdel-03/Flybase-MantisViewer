@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "GeneIdNamespace": {
+      "enum": [
+        "symbol",
+        "ensembl",
+        "fbgn",
+        "entrez",
+        "mixed",
+        "unknown"
+      ],
+      "title": "GeneIdNamespace",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "active": {
+      "default": true,
+      "title": "Active",
+      "type": "boolean"
+    },
+    "alias_table_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Alias Table Path"
+    },
+    "build": {
+      "title": "Build",
+      "type": "string"
+    },
+    "cellranger_compatible": {
+      "default": false,
+      "title": "Cellranger Compatible",
+      "type": "boolean"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "gene_id_namespace": {
+      "$ref": "#/$defs/GeneIdNamespace",
+      "default": "unknown"
+    },
+    "gene_symbol_column": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gene Symbol Column"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism"
+    },
+    "path_on_hpc": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path On Hpc"
+    },
+    "provider": {
+      "default": "admin",
+      "title": "Provider",
+      "type": "string"
+    },
+    "reference_id": {
+      "title": "Reference Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reference_id",
+    "display_name",
+    "organism",
+    "build"
+  ],
+  "title": "ReferenceGenome",
+  "type": "object"
+}

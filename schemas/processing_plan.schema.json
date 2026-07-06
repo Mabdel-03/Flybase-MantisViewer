@@ -1,0 +1,250 @@
+{
+  "$defs": {
+    "Assay": {
+      "enum": [
+        "single_cell_rna",
+        "single_nucleus_rna",
+        "unknown"
+      ],
+      "title": "Assay",
+      "type": "string"
+    },
+    "CheckpointMode": {
+      "enum": [
+        "auto",
+        "auto_with_review",
+        "manual"
+      ],
+      "title": "CheckpointMode",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    },
+    "PlanDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_values": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Values"
+        },
+        "decision_key": {
+          "title": "Decision Key",
+          "type": "string"
+        },
+        "default_value": {
+          "default": "auto",
+          "title": "Default Value"
+        },
+        "evidence_artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Artifacts",
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/CheckpointMode",
+          "default": "auto_with_review"
+        }
+      },
+      "required": [
+        "decision_key"
+      ],
+      "title": "PlanDecision",
+      "type": "object"
+    },
+    "PlanStage": {
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "expected_artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Artifacts",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StageResources"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage_id",
+        "name",
+        "enabled"
+      ],
+      "title": "PlanStage",
+      "type": "object"
+    },
+    "PlanStatus": {
+      "enum": [
+        "draft",
+        "ready",
+        "submitted",
+        "superseded"
+      ],
+      "title": "PlanStatus",
+      "type": "string"
+    },
+    "StageResources": {
+      "additionalProperties": false,
+      "properties": {
+        "cpus": {
+          "title": "Cpus",
+          "type": "integer"
+        },
+        "gpus": {
+          "default": 0,
+          "title": "Gpus",
+          "type": "integer"
+        },
+        "mem_gb": {
+          "title": "Mem Gb",
+          "type": "integer"
+        },
+        "profile": {
+          "title": "Profile",
+          "type": "string"
+        },
+        "time_minutes": {
+          "title": "Time Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "profile",
+        "cpus",
+        "mem_gb",
+        "time_minutes"
+      ],
+      "title": "StageResources",
+      "type": "object"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "assay": {
+      "$ref": "#/$defs/Assay"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_input_id": {
+      "title": "Dataset Input Id",
+      "type": "string"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/PlanDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism"
+    },
+    "pipeline_sdk_version": {
+      "title": "Pipeline Sdk Version",
+      "type": "string"
+    },
+    "preset_id": {
+      "default": "custom",
+      "title": "Preset Id",
+      "type": "string"
+    },
+    "processing_plan_id": {
+      "title": "Processing Plan Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reference_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Id"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/PlanStage"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/PlanStatus",
+      "default": "draft"
+    }
+  },
+  "required": [
+    "processing_plan_id",
+    "project_id",
+    "dataset_input_id",
+    "pipeline_sdk_version",
+    "organism",
+    "assay",
+    "created_at"
+  ],
+  "title": "ProcessingPlan",
+  "type": "object"
+}

@@ -28,3 +28,23 @@ Serving/cloudflared/*.json
 # OS / editor cruft
 .DS_Store
 *.swp
+
+# --- Platform (processing_v0) additions ---------------------------------------
+# Env + local DB (runtime, per-machine)
+.env
+*.db
+*.sqlite
+*.sqlite3
+
+# Node / frontend build
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+# Generated TS types (regenerated from schemas by scripts/gen_ts_types.sh)
+apps/web/src/lib/generated/
+
+# Pytest / coverage / tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/

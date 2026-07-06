@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "Assay": {
+      "enum": [
+        "single_cell_rna",
+        "single_nucleus_rna",
+        "unknown"
+      ],
+      "title": "Assay",
+      "type": "string"
+    },
+    "DatasetStatus": {
+      "enum": [
+        "available",
+        "archived",
+        "failed_validation"
+      ],
+      "title": "DatasetStatus",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_h5ad_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Analysis H5Ad Artifact Id"
+    },
+    "assay": {
+      "$ref": "#/$defs/Assay"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "default_color": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Color"
+    },
+    "default_embedding": {
+      "default": "X_umap",
+      "title": "Default Embedding",
+      "type": "string"
+    },
+    "n_obs": {
+      "default": 0,
+      "title": "N Obs",
+      "type": "integer"
+    },
+    "n_vars": {
+      "default": 0,
+      "title": "N Vars",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "obs_columns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Obs Columns",
+      "type": "array"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "sidecar_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sidecar Artifact Id"
+    },
+    "source_processing_job_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Processing Job Id"
+    },
+    "status": {
+      "$ref": "#/$defs/DatasetStatus",
+      "default": "available"
+    },
+    "viewer_h5ad_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Viewer H5Ad Artifact Id"
+    }
+  },
+  "required": [
+    "dataset_id",
+    "project_id",
+    "name",
+    "organism",
+    "assay",
+    "created_at"
+  ],
+  "title": "Dataset",
+  "type": "object"
+}

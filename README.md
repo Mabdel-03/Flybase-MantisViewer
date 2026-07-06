@@ -9,6 +9,16 @@ expression, switching embeddings, and running on-the-fly differential expression
 This is **Stage 1** of the [Flybase umbrella project](https://github.com/Mabdel-03/Flybase);
 the atlas it serves is produced by the sibling `0 - Data Prep` stage.
 
+> **🚧 Platform rebuild in progress (branch `processing_v0`).** This repo is being
+> rebuilt into a two-part platform — the viewer below *plus* a dataset-agnostic
+> **processing** system (upload → plan → HPC-execute → annotate → register → view).
+> The build specification is [`Build_Plan.md`](Build_Plan.md); the phased plan and
+> rationale are tracked separately. The existing `Serving/` viewer stack documented
+> here is **preserved and wrapped**, not replaced. New code lives under
+> `apps/` (FastAPI + React), `packages/` (SDK, HPC, viewer, shared), `configs/`
+> (species presets, references, Slurm profiles), and `schemas/`. Developer
+> commands: see the [`Makefile`](Makefile).
+
 > **Two views in one viewer.** The default deployment wraps stock CELLxGENE in a
 > dark theme *and* a bespoke **fast WebGL explorer** for instant metadata
 > recolor/subset on 566k cells. Gene coloring, t-SNE/PCA-UMAP, and differential

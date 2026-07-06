@@ -1,0 +1,31 @@
+# Reference registry (Build_Plan §8). Deployment-level resources, admin-managed.
+# Copy to references.yaml and set real path_on_hpc values. Paths that don't exist
+# are reported invalid but do not crash local dev (the loader tolerates them).
+#
+# NOTE: no Drosophila Cell Ranger reference is prebuilt on Engaging (Build_Plan
+# §5.5) and Cell Ranger itself is not installed — so cellranger_compatible: true
+# entries are aspirational until an admin runs `cellranger mkref`.
+references:
+  - reference_id: ref_human_grch38_2020a
+    display_name: Human GRCh38 2020-A
+    organism: human
+    build: GRCh38
+    provider: 10x
+    cellranger_compatible: true
+    path_on_hpc: /orcd/data/lhtsai/001/references/refdata-gex-GRCh38-2020-A
+    gene_id_namespace: ensembl
+    gene_symbol_column: gene_name
+    alias_table_path: /orcd/data/lhtsai/001/references/aliases/human_grch38.tsv
+    active: true
+
+  - reference_id: ref_drosophila_dm6_custom
+    display_name: Drosophila melanogaster dm6 (custom)
+    organism: drosophila
+    build: dm6
+    provider: custom
+    cellranger_compatible: false
+    path_on_hpc: /orcd/data/lhtsai/001/references/dm6
+    gene_id_namespace: symbol
+    gene_symbol_column: symbol
+    alias_table_path: /orcd/data/lhtsai/001/references/aliases/dm6.tsv
+    active: true

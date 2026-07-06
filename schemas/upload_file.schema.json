@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "kind_guess": {
+      "default": "unknown",
+      "title": "Kind Guess",
+      "type": "string"
+    },
+    "mime_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mime Type"
+    },
+    "original_name": {
+      "title": "Original Name",
+      "type": "string"
+    },
+    "relative_path": {
+      "title": "Relative Path",
+      "type": "string"
+    },
+    "safe_name": {
+      "title": "Safe Name",
+      "type": "string"
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sha256"
+    },
+    "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+    },
+    "upload_file_id": {
+      "title": "Upload File Id",
+      "type": "string"
+    },
+    "upload_id": {
+      "title": "Upload Id",
+      "type": "string"
+    },
+    "validation_status": {
+      "default": "pending",
+      "title": "Validation Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "upload_file_id",
+    "upload_id",
+    "original_name",
+    "safe_name",
+    "relative_path",
+    "size_bytes"
+  ],
+  "title": "UploadFile",
+  "type": "object"
+}

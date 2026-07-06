@@ -1,0 +1,40 @@
+# Legacy human ROSMAP (Tsai cohort) preset. Per Build_Plan §9.4, the
+# ROSMAP/human-specific identifiers are allowed to appear ONLY in this file (and
+# its dejager sibling), fixtures, and docs — never in core SDK code. These values
+# reproduce the human snRNA-seq behavior of the reference pipeline so the
+# generalization can be regression-tested against it.
+preset_id: rosmap_tsai_legacy
+organism: human
+assay: single_nucleus_rna
+reference_id: ref_human_grch38_2020a
+gene_id_namespace: symbol
+
+qc:
+  mito_prefix: "MT-"
+  ribo_prefixes: ["RPS", "RPL"]
+  hb_regex: "^HB[^P]"
+  counts_low_pct: 4.5
+  counts_high_pct: 96.0
+  genes_low_pct: 5.0
+  mt_pct_threshold: 10.0
+
+normalization:
+  n_hvgs: 3000
+  hvg_flavor: seurat_v3
+  n_pcs: 30
+
+batch:
+  key: derived_batch
+  derive_rules:
+    - {target: pool_batch, from: library_name, regex: '^\d{6}-B\d+'}
+    - {target: sequencing_date, from: library_name, regex: '^\d{6}'}
+
+metadata:
+  donor_col: projid
+  covariate_cols: [msex, braaksc, ceradsc, age_death, pmi]
+
+annotation:
+  method: ora
+  marker_file: references/markers/Mohammadi_2020_PFC.tsv
+  marker_format: tsv
+  marker_gene_namespace: symbol

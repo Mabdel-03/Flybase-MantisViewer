@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flybase-pipeline-sdk"
+version = "0.1.0"
+description = "Flybase dataset-agnostic processing SDK (presets, planning, stages, manifests)."
+requires-python = ">=3.11"
+# Core (planning/manifests/presets/validate) is light. Stage bodies need the
+# heavy single-cell stack, installed via the umbrella's [processing] extra.
+dependencies = [
+    "flybase-shared>=0.1.0",
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+stages = [
+    "scanpy>=1.9",
+    "anndata>=0.9",
+    "harmonypy>=0.0.9",
+    "decoupler>=1.4",
+    "scikit-misc>=0.2",
+]
+
+[project.scripts]
+flybase-pipeline = "flybase_pipeline_sdk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["flybase_pipeline_sdk*"]

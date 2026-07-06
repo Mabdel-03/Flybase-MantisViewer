@@ -1,0 +1,67 @@
+# Flybase Platform — Python workspace.
+#
+# The four in-repo packages live under packages/ and apps/api. They are wired
+# together with an editable install (`pip install -e .[dev]`); each also ships
+# its own package metadata so it can be built/installed independently.
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flybase-platform"
+version = "0.1.0"
+description = "Flybase interactive processing + visualization platform (API, SDK, HPC, viewer)."
+requires-python = ">=3.11"
+readme = "README.md"
+license = { text = "MIT" }
+# Runtime deps are declared per-package; this umbrella only pins the shared core
+# needed to import the SDK contracts (schemas, presets, manifests) without the
+# heavy single-cell/API stacks.
+dependencies = [
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# API service (FastAPI + DB). Kept separate from the heavy processing env.
+api = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "sqlmodel>=0.0.16",
+    "alembic>=1.13",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27",
+]
+# Processing SDK stage bodies (heavy; not imported by the API process).
+processing = [
+    "scanpy>=1.9",
+    "anndata>=0.9",
+    "harmonypy>=0.0.9",
+    "decoupler>=1.4",
+    "scikit-misc>=0.2",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.4",
+    "jsonschema>=4.21",
+]
+
+[project.scripts]
+flybase-pipeline = "flybase_pipeline_sdk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["packages/flybase_shared", "packages/flybase_pipeline_sdk", "packages/flybase_hpc", "packages/flybase_viewer", "apps/api"]
+include = ["flybase_shared*", "flybase_pipeline_sdk*", "flybase_hpc*", "flybase_viewer*", "flybase_api*"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "apps/api", "tests"]
+python_files = ["test_*.py", "*_test.py"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
