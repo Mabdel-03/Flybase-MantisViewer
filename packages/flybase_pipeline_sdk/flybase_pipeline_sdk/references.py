@@ -24,7 +24,7 @@ def load_reference_registry(config_dir: Path | None = None) -> list[ReferenceGen
     """Load the reference registry (``references.yaml`` or the example)."""
     from flybase_shared.configio import config_dir as default_config_dir
 
-    base = config_dir or default_config_dir()
+    base = Path(config_dir) if config_dir else default_config_dir()
     for name in ["references.yaml", "references.example.yaml"]:
         path = base / name
         if path.exists():

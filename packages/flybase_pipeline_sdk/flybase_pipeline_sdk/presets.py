@@ -20,8 +20,8 @@ from flybase_shared.configio import config_dir, deep_merge, load_yaml_path
 BASE_PRESET = "_base"
 
 
-def presets_dir(root: Path | None = None) -> Path:
-    return (root or config_dir()) / "presets"
+def presets_dir(root: Path | str | None = None) -> Path:
+    return (Path(root) if root else config_dir()) / "presets"
 
 
 def _preset_path(preset_id: str, root: Path | None = None) -> Path:
@@ -77,7 +77,7 @@ def organism_qc_defaults(organism: str, root: Path | None = None) -> dict[str, A
     (its mito genes are ``mt:CoI`` …) and no hemoglobin — so a naive human
     default would silently compute ``pct_counts_mt = 0``; this table prevents that.
     """
-    path = (root or config_dir()) / "organism_qc_defaults.yaml"
+    path = (Path(root) if root else config_dir()) / "organism_qc_defaults.yaml"
     if not path.exists():
         return {}
     table = load_yaml_path(path).get("organisms", {})

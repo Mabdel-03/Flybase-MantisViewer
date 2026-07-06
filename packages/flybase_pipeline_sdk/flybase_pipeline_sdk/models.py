@@ -87,3 +87,26 @@ class GeneMappingReport(_Model):
     @property
     def mapped_fraction(self) -> float:
         return self.n_markers_mapped / self.n_markers_total if self.n_markers_total else 0.0
+
+
+# ---------------------------------------------------------------------------
+# Planning inputs (Build_Plan §12.6 create-plan request options)
+# ---------------------------------------------------------------------------
+class ProcessingOptions(_Model):
+    preset_id: str = "custom"
+    organism: Organism | None = None
+    assay: Assay | None = None
+    reference_id: str | None = None
+    marker_file_id: str | None = None
+    count_layer: str | None = None
+    # "auto" | True | False — CellBender only where a raw matrix exists.
+    run_cellbender: str = "auto"
+    run_doublet_detection: bool = True
+    run_annotation: bool = True
+    integration_batch_key: str | None = None
+    pc_selection_mode: str = "auto_with_review"
+    cluster_resolution_mode: str = "auto_with_review"
+    # Allow proceeding despite a low marker-mapping fraction (§7.3 override).
+    allow_low_marker_mapping: bool = False
+    # Per-run overrides deep-merged over the preset.
+    overrides: dict = Field(default_factory=dict)
