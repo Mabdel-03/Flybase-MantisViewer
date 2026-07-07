@@ -818,7 +818,12 @@
   }
 
   function labelField() {
-    const cellTypeFields = ["cell_type_v2", "cell_type_v2_broad", "cell_type_v2_fine"];
+    // Cell-type annotation fields, in preference order. The atlas uses
+    // cell_type_v2*; generic processed datasets use plain cell_type/broad/fine.
+    const cellTypeFields = [
+      "cell_type_v2", "cell_type_v2_broad", "cell_type_v2_fine",
+      "cell_type", "cell_type_broad", "cell_type_fine",
+    ];
     if (cellTypeFields.includes(activeStainField) && fields.has(activeStainField)) {
       return activeStainField;
     }
