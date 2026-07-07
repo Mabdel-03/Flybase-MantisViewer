@@ -103,9 +103,12 @@ def marker_annotation(adata: Any, cfg: StageConfig) -> Any:
         ordered = row.sort_values(ascending=False)
         top_type, top_score = ordered.index[0], float(ordered.iloc[0])
         second = float(ordered.iloc[1]) if len(ordered) > 1 else 0.0
-        margin = top_score - second
-        rng = float(cluster_means.values.max() - cluster_means.values.min()) or 1.0
-        conf = margin / rng
+        # Confidence = how decisively the winner beats the runner-up, relative to
+        # THIS cluster's own score spread (scale-invariant per cluster). Using the
+        # global range instead makes one high-scoring cluster drag every other
+        # cluster's confident call below threshold.
+        spread = top_score - float(ordered.iloc[-1])
+        conf = (top_score - second) / spread if spread > 0 else 0.0
         confidences[str(cluster)] = round(conf, 4)
         if top_score <= 0 or conf < _LOW_CONF_MARGIN:
             labels[str(cluster)] = f"Low-confidence {top_type}"
