@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
+import threading
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlmodel import Session
 
-from flybase_hpc import LocalSubprocessAdapter, SlurmResources, StageJobSpec
 from flybase_shared.ids import new_id
 from flybase_shared.paths import data_root
 
@@ -110,44 +113,117 @@ def create_and_run_job(
     job.started_at = datetime.now(timezone.utc)
     session.add(job)
     session.commit()
-    _event(session, job.processing_job_id, "info", f"running plan ({len([s for s in plan.stages if s.get('enabled')])} stages)")
+    n_stages = len([s for s in plan.stages if s.get("enabled")])
+    _event(session, job.processing_job_id, "info", f"running plan ({n_stages} stages)")
 
-    adapter = adapter or LocalSubprocessAdapter()
-    log_path = str(run_dir / "run_%j.log")
-    spec = StageJobSpec(
-        name="run_plan", command=cmd,
-        resources=SlurmResources(partition="mit_normal", cpus=8, mem_gb=64, time_minutes=480),
-        log_path=log_path, env={"FLYBASE_CONFIG_DIR": str(settings.config_dir)},
-    )
-    submitted = adapter.submit(spec, work_dir=run_dir)
-    st = adapter.status(submitted)
-    if st.state.value != "succeeded":
-        tail = adapter.tail_log(submitted, 40)
-        return _fail(session, job, f"run-plan failed ({st.raw}); log tail:\n{tail}")
-
-    # Register the produced dataset (closes the loop).
-    result_path = run_dir / "outputs" / "result.json"
-    if not result_path.exists():
-        return _fail(session, job, "run-plan produced no result.json")
-    result = json.loads(result_path.read_text())
-    if not (result.get("analysis_contract_ok") and result.get("viewer_contract_ok")):
-        return _fail(session, job, f"output contracts failed: {result.get('contract_errors')}")
-
-    ds = dataset_service.register_dataset(
-        session, project_id=project_id, name=f"Dataset from {job.processing_job_id[:12]}",
+    ctx = _ExecCtx(
+        job_id=job.processing_job_id, project_id=project_id, cmd=cmd, run_dir=run_dir,
         organism=str(plan.organism), assay=str(plan.assay),
-        viewer_h5ad_path=result["viewer_h5ad"], analysis_h5ad_path=result["analysis_h5ad"],
-        sidecar_dir=result.get("sidecar_dir"), default_color=result.get("default_color"),
-        n_obs=result.get("n_obs", 0), n_vars=result.get("n_vars", 0),
-        obs_columns=result.get("obs_columns", []), source_processing_job_id=job.processing_job_id,
+        config_dir=str(settings.config_dir),
     )
-    job.status = "succeeded"
-    job.finished_at = datetime.now(timezone.utc)
-    session.add(job)
-    session.commit()
-    _event(session, job.processing_job_id, "info", f"succeeded; registered dataset {ds.dataset_id}")
+    # Synchronous for tests; background thread (live progress) in production.
+    if os.environ.get("FLYBASE_JOBS_SYNC"):
+        _execute_job(ctx)
+    else:
+        threading.Thread(target=_execute_job, args=(ctx,), daemon=True).start()
     session.refresh(job)
     return job
+
+
+@dataclass
+class _ExecCtx:
+    job_id: str
+    project_id: str
+    cmd: list[str]
+    run_dir: Path
+    organism: str
+    assay: str
+    config_dir: str
+
+
+# run-plan stages print "[stage_name] message" — surface each as a live event.
+_STAGE_LINE = re.compile(r"^\[([a-z_]+)\]\s*(.*)")
+_STAGE_PRETTY = {
+    "validate_input": "Validating input", "qc": "Quality control", "qc_filter": "Filtering cells",
+    "normalize": "Normalizing + PCA", "integration": "Batch integration",
+    "clustering": "Clustering + UMAP", "annotation": "Annotating cell types",
+    "viewer_prep": "Preparing viewer", "score": "Scoring markers",
+}
+
+
+def _execute_job(ctx: _ExecCtx) -> None:
+    """Run the pipeline subprocess, streaming a JobEvent per stage, then register."""
+    from ..db import get_engine
+
+    engine = get_engine()
+
+    def _emit(level: str, message: str, stage: str | None = None) -> None:
+        with Session(engine) as s:
+            s.add(JobEvent(event_id=new_id("job_event"), processing_job_id=ctx.job_id,
+                           timestamp=datetime.now(timezone.utc), level=level, stage=stage, message=message))
+            s.commit()
+
+    def _set(**fields) -> None:
+        with Session(engine) as s:
+            j = s.get(ProcessingJob, ctx.job_id)
+            for k, v in fields.items():
+                setattr(j, k, v)
+            s.add(j)
+            s.commit()
+
+    log = ctx.run_dir / "run.log"
+    # PYTHONUNBUFFERED so the child flushes each "[stage]" line immediately —
+    # otherwise it block-buffers stdout (piped) and every event arrives at the end.
+    env = {**os.environ, "FLYBASE_CONFIG_DIR": ctx.config_dir,
+           "HDF5_USE_FILE_LOCKING": "FALSE", "PYTHONUNBUFFERED": "1"}
+    proc = subprocess.Popen(ctx.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1, env=env)
+    seen: set[str] = set()
+    with log.open("w", encoding="utf-8") as lf:
+        for line in proc.stdout:  # type: ignore[union-attr]
+            lf.write(line)
+            m = _STAGE_LINE.match(line.strip())
+            if m:
+                stage = m.group(1)
+                pretty = _STAGE_PRETTY.get(stage, stage.replace("_", " ").capitalize())
+                if stage not in seen:  # one event per stage entry
+                    seen.add(stage)
+                    _set(current_stage=stage)
+                    _emit("info", pretty, stage=stage)
+    proc.wait()
+
+    if proc.returncode != 0:
+        tail = "\n".join(log.read_text().splitlines()[-25:]) if log.exists() else ""
+        _set(status="failed", failure_summary=f"pipeline failed (exit {proc.returncode})",
+             finished_at=datetime.now(timezone.utc), current_stage=None)
+        _emit("error", f"pipeline failed; log tail:\n{tail}")
+        return
+
+    result_path = ctx.run_dir / "outputs" / "result.json"
+    if not result_path.exists():
+        _set(status="failed", failure_summary="run produced no result.json",
+             finished_at=datetime.now(timezone.utc))
+        _emit("error", "run produced no result.json")
+        return
+    result = json.loads(result_path.read_text())
+    if not (result.get("analysis_contract_ok") and result.get("viewer_contract_ok")):
+        _set(status="failed", failure_summary=f"output contracts failed: {result.get('contract_errors')}",
+             finished_at=datetime.now(timezone.utc))
+        _emit("error", f"output contracts failed: {result.get('contract_errors')}")
+        return
+
+    with Session(engine) as s:
+        ds = dataset_service.register_dataset(
+            s, project_id=ctx.project_id, name=f"Dataset from {ctx.job_id[:12]}",
+            organism=ctx.organism, assay=ctx.assay,
+            viewer_h5ad_path=result["viewer_h5ad"], analysis_h5ad_path=result["analysis_h5ad"],
+            sidecar_dir=result.get("sidecar_dir"), default_color=result.get("default_color"),
+            n_obs=result.get("n_obs", 0), n_vars=result.get("n_vars", 0),
+            obs_columns=result.get("obs_columns", []), source_processing_job_id=ctx.job_id,
+        )
+        dataset_id = ds.dataset_id
+    _set(status="succeeded", finished_at=datetime.now(timezone.utc), current_stage=None)
+    _emit("info", f"Done — registered dataset {dataset_id}")
 
 
 def _fail(session: Session, job: ProcessingJob, summary: str) -> ProcessingJob:

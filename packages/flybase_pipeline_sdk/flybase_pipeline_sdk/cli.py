@@ -95,8 +95,11 @@ def _cmd_run_plan(argv: list[str]) -> int:
     sidecar_dir = out / "viewer" / "minimal_umap"
     sidecar_built = False
     default_color = "cell_type" if "cell_type" in viewer.obs else None
-    fields = [c for c in ("cell_type", "sample_id") if c in viewer.obs]
-    fields += [c for c in viewer.obs.columns if str(c).startswith("leiden_res")][:1]
+    # Rich fast-explorer field set: annotation + real metadata + every clustering
+    # resolution, so the WebGL explorer can stain by all of them (not just 3).
+    prefer = [c for c in ("cell_type", "tissue", "sex", "dataset", "sample_id") if c in viewer.obs]
+    fields = prefer + [c for c in viewer.obs.columns if str(c).startswith("leiden_res") and c not in prefer]
+    fields = list(dict.fromkeys(fields))
     if default_color and fields:
         try:
             from flybase_viewer.legacy_serving_adapter import build_sidecar

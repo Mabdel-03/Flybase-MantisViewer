@@ -51,6 +51,7 @@ def render_launch(
     default_embedding: str | None = None,
     stain_fields: str | None = None,
     subset_fields: str | None = None,
+    metadata_profile: str = "full",
 ) -> LaunchSpec:
     """Render the launch spec for a specific dataset on a per-session port."""
     internal_port = internal_port or (public_port + 1)
@@ -72,6 +73,11 @@ def render_launch(
             "CXG_INTERNAL_PORT": str(internal_port),
             "CXG_BIND_HOST": "127.0.0.1",  # loopback only; reachable via the API proxy
             "CXG_UI_MODE": mode,
+            # Show ALL obs columns in the viewer's metadata panel. The atlas uses
+            # "sleek" (a curated cell_type_v2 allowlist); a generic processed
+            # dataset has different columns, so "full" is what surfaces its
+            # metadata + labels.
+            "CXG_METADATA_PROFILE": metadata_profile,
         }
     )
     # Per-dataset UI defaults (the sleek proxy reads these; see run_cellxgene.sh).

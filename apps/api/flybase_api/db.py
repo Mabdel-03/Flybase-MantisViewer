@@ -23,8 +23,23 @@ from .models import db_models  # noqa: F401
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
     settings: Settings = load_settings()
-    connect_args = {"check_same_thread": False} if settings.db_url.startswith("sqlite") else {}
-    return create_engine(settings.db_url, echo=False, connect_args=connect_args)
+    is_sqlite = settings.db_url.startswith("sqlite")
+    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    engine = create_engine(settings.db_url, echo=False, connect_args=connect_args)
+    if is_sqlite:
+        # WAL = concurrent readers + one writer (the API serves poll reads while a
+        # background job thread streams events); busy_timeout waits out brief locks
+        # instead of raising "database is locked".
+        from sqlalchemy import event, text
+
+        @event.listens_for(engine, "connect")
+        def _sqlite_pragmas(dbapi_conn, _rec):  # noqa: ANN001
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute("PRAGMA busy_timeout=5000")
+            cur.execute("PRAGMA synchronous=NORMAL")
+            cur.close()
+    return engine
 
 
 def init_db(engine: Engine | None = None) -> None:

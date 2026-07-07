@@ -140,14 +140,20 @@ class DbSessionStore:
 
 
 def _stain_subset_fields(dataset: Dataset) -> tuple[str, str]:
-    """Pick reasonable stain/subset fields from the dataset's obs columns."""
-    prefer = ["cell_type", "cell_type_v2", "tissue", "sex", "sample_id"]
+    """Pick a rich, generic set of colour-by fields from the dataset's obs columns.
+
+    Leads with the annotation, then all clustering resolutions, then sample/tissue
+    metadata — so the fast explorer offers the real, useful categoricals for ANY
+    processed dataset (not just the atlas's cell_type_v2 schema).
+    """
     cols = list(dataset.obs_columns or [])
-    chosen = [c for c in prefer if c in cols]
-    chosen += [c for c in cols if c.startswith("leiden_res") and c not in chosen][:1]
+    prefer = ["cell_type", "cell_type_v2", "cell_type_v2_broad", "tissue", "sex", "dataset", "age", "sample_id"]
+    chosen: list[str] = [c for c in prefer if c in cols]
+    # every clustering resolution present
+    chosen += [c for c in cols if c.startswith("leiden_res") and c not in chosen]
     if not chosen and cols:
-        chosen = cols[:3]
-    fields = ",".join(chosen) or (dataset.default_color or "cell_type")
+        chosen = cols[:5]
+    fields = ",".join(dict.fromkeys(chosen)) or (dataset.default_color or "cell_type")
     return fields, fields
 
 
