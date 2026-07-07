@@ -18,6 +18,8 @@ def _env(tmp_path_factory):
     os.environ["FLYBASE_CONFIG_DIR"] = str(REPO / "configs")
     os.environ["FLYBASE_DATA_ROOT"] = str(tmp_path_factory.mktemp("dataroot"))
     os.environ["FLYBASE_SERVE_WEB"] = "0"
+    # Never spawn real cellxgene processes in tests — use the dry-run launcher.
+    os.environ["FLYBASE_VIEWER_LAUNCH"] = "dryrun"
     # Clear any cached engine/settings bound to a different URL.
     from flybase_api.db import get_engine
     get_engine.cache_clear()

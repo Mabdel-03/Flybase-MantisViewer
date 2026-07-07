@@ -81,5 +81,6 @@ export interface ViewerSession {
   dataset_id: string;
   status: string;
   mode: string;
+  slurm_id: string | null;
   proxy_url: string | null;
 }

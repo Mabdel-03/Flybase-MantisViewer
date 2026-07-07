@@ -63,9 +63,12 @@ class ViewerSessionManager:
             public_port=public_port, sidecar_dir=sidecar_dir, mode=mode,
         )
         slurm_id = self.launcher.launch(spec)
+        # A dry-run launcher has no origin to wait for -> ready immediately, so the
+        # UI stops polling; a real Slurm launcher stays 'starting' until confirmed.
+        status = "ready" if getattr(self.launcher, "ready_immediately", False) else "starting"
         record = SessionRecord(
             viewer_session_id=session_id, dataset_id=dataset_id, project_id=project_id,
-            status="starting", mode=mode, slurm_id=slurm_id,
+            status=status, mode=mode, slurm_id=slurm_id,
             internal_url=f"http://127.0.0.1:{public_port}", proxy_url=spec.proxy_url,
         )
         return self.store.save(record)

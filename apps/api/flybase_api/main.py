@@ -11,7 +11,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -49,6 +49,36 @@ def create_app() -> FastAPI:
     app.include_router(datasets.router)
     app.include_router(viewer_sessions.router)
 
+    # Live-viewer reverse proxy (single-active-session-at-root): cellxgene serves
+    # these asset/API paths at ABSOLUTE root, so they are forwarded to the active
+    # viewer origin. Registered before the SPA fallback; the platform API never
+    # uses /api/v0.2, so there is no collision with /api/health etc.
+    from .services import viewer_proxy as vp
+
+    @app.api_route("/api/v0.2/{path:path}", methods=["GET", "POST", "PUT", "OPTIONS"],
+                   include_in_schema=False)
+    async def _cxg_api(path: str, request: Request):
+        return await vp.forward_to_origin(request, f"api/v0.2/{path}")
+
+    @app.api_route("/static/{path:path}", methods=["GET"], include_in_schema=False)
+    async def _cxg_static(path: str, request: Request):
+        return await vp.forward_to_origin(request, f"static/{path}")
+
+    @app.api_route("/flybase-ui/{path:path}", methods=["GET"], include_in_schema=False)
+    async def _cxg_ui(path: str, request: Request):
+        return await vp.forward_to_origin(request, f"flybase-ui/{path}")
+
+    # The viewer index, served at ROOT so cellxgene's relative assets (static/…,
+    # api/v0.2/…) resolve to /static, /api/v0.2 (base is /) and hit the forwarders
+    # above — instead of breaking under a /viewer/{id}/ prefix. Single active
+    # viewer; the browser reaches it via the iframe once a session is open.
+    @app.get("/cxg", include_in_schema=False)
+    @app.get("/cxg/", include_in_schema=False)
+    async def _cxg_index(request: Request):
+        if vp.active_viewer() is None:
+            raise HTTPException(status_code=503, detail="no active viewer session")
+        return await vp.forward_to_origin(request, "")
+
     # Serve the built SPA (apps/web/dist) from the same process, if present.
     # /api and /viewer are already registered (they match first); /assets is a
     # static mount; every other path falls back to index.html so client-side
@@ -61,7 +91,7 @@ def create_app() -> FastAPI:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def spa_fallback(full_path: str):
-            if full_path.startswith(("api/", "viewer/")):
+            if full_path.startswith(("api/", "viewer/", "static/", "flybase-ui/", "cxg")):
                 raise HTTPException(status_code=404)
             candidate = web_dist / full_path
             if full_path and candidate.is_file():

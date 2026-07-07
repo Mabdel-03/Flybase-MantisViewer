@@ -31,7 +31,9 @@ def test_open_viewer_session_and_reuse(client):
     r = client.post(f"/api/datasets/{ds_id}/viewer-session")
     assert r.status_code == 200, r.text
     s1 = r.json()
-    assert s1["status"] == "starting"
+    # dry-run launcher has no origin to wait for -> ready immediately
+    assert s1["status"] == "ready"
+    assert s1["slurm_id"].startswith("dryrun-")
     assert s1["proxy_url"].startswith("/viewer/")
     # reuse: a second open returns the same active session
     r = client.post(f"/api/datasets/{ds_id}/viewer-session")

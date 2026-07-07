@@ -89,6 +89,28 @@ def _cmd_run_plan(argv: list[str]) -> int:
     viewer_path = out / "viewer" / "viewer.h5ad"
     viewer.write_h5ad(viewer_path)
 
+    # Build the WebGL fast-explorer sidecar so the viewer gets the sleek explorer
+    # (not just native cellxgene). Best-effort: a failure leaves sidecar_dir unset
+    # and the viewer falls back to native.
+    sidecar_dir = out / "viewer" / "minimal_umap"
+    sidecar_built = False
+    default_color = "cell_type" if "cell_type" in viewer.obs else None
+    fields = [c for c in ("cell_type", "sample_id") if c in viewer.obs]
+    fields += [c for c in viewer.obs.columns if str(c).startswith("leiden_res")][:1]
+    if default_color and fields:
+        try:
+            from flybase_viewer.legacy_serving_adapter import build_sidecar
+
+            build_sidecar(
+                str(viewer_path), str(sidecar_dir),
+                embedding="umap", default_color=default_color,
+                stain_fields=",".join(dict.fromkeys(fields)),
+                subset_fields=",".join(dict.fromkeys(fields)),
+            )
+            sidecar_built = True
+        except Exception as exc:  # noqa: BLE001
+            print(f"[run-plan] sidecar build skipped ({type(exc).__name__}: {exc})")
+
     ar = validate_analysis_h5ad(analysis)
     vr = validate_viewer_h5ad(viewer)
 
@@ -104,7 +126,7 @@ def _cmd_run_plan(argv: list[str]) -> int:
     result = {
         "analysis_h5ad": str(analysis_path),
         "viewer_h5ad": str(viewer_path),
-        "sidecar_dir": str(out / "viewer" / "minimal_umap"),
+        "sidecar_dir": str(sidecar_dir) if sidecar_built else None,
         "n_obs": int(analysis.n_obs),
         "n_vars": int(analysis.n_vars),
         "obs_columns": [c for c in analysis.obs.columns],

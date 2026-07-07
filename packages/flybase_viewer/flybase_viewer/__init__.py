@@ -9,5 +9,11 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-from .launcher import LaunchSpec, LocalDryRunViewerLauncher, ViewerLauncher, render_launch  # noqa: F401
+from .launcher import (  # noqa: F401
+    LaunchSpec,
+    LocalDryRunViewerLauncher,
+    LocalProcessViewerLauncher,
+    ViewerLauncher,
+    render_launch,
+)
 from .session_manager import SessionRecord, SessionStore, ViewerSessionManager  # noqa: F401

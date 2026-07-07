@@ -1,15 +1,15 @@
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/apiClient";
-import type { Dataset, ViewerSession } from "../lib/types";
+import type { Dataset } from "../lib/types";
 
+/** The dataset dashboard. Cards link to the full-screen viewer page. */
 export function VisualizationRoute() {
   const { data: datasets, isLoading, error } = useQuery({
     queryKey: ["datasets"],
     queryFn: api.listDatasets,
     refetchInterval: 5000,
   });
-  const [session, setSession] = useState<ViewerSession | null>(null);
 
   return (
     <div className="stack">
@@ -26,19 +26,14 @@ export function VisualizationRoute() {
       )}
       <div className="grid">
         {datasets?.map((d) => (
-          <DatasetCard key={d.dataset_id} dataset={d} onOpen={setSession} />
+          <DatasetCard key={d.dataset_id} dataset={d} />
         ))}
       </div>
-      {session && <ViewerPanel session={session} onClose={() => setSession(null)} />}
     </div>
   );
 }
 
-function DatasetCard({ dataset, onOpen }: { dataset: Dataset; onOpen: (s: ViewerSession) => void }) {
-  const open = useMutation({
-    mutationFn: () => api.openViewerSession(dataset.dataset_id),
-    onSuccess: onOpen,
-  });
+function DatasetCard({ dataset }: { dataset: Dataset }) {
   return (
     <div className="panel stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
@@ -52,46 +47,20 @@ function DatasetCard({ dataset, onOpen }: { dataset: Dataset; onOpen: (s: Viewer
         <span>{dataset.n_obs.toLocaleString()} cells</span>
         <span>{dataset.n_vars.toLocaleString()} genes</span>
       </div>
-      <button className="primary" onClick={() => open.mutate()} disabled={open.isPending}>
-        {open.isPending ? "Opening…" : "Open in viewer"}
-      </button>
-      {open.error && <div style={{ color: "var(--fly-danger)", fontSize: 13 }}>{String(open.error)}</div>}
-    </div>
-  );
-}
-
-function ViewerPanel({ session, onClose }: { session: ViewerSession; onClose: () => void }) {
-  // Poll the session until ready; a large object can take minutes to load.
-  const { data } = useQuery({
-    queryKey: ["viewer-session", session.viewer_session_id],
-    queryFn: () => api.getViewerSession(session.viewer_session_id),
-    initialData: session,
-    refetchInterval: (q) => (q.state.data?.status === "ready" ? false : 3000),
-  });
-  const s = data ?? session;
-  return (
-    <div className="panel stack" style={{ borderColor: "var(--fly-accent-dim)" }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <b>Viewer session</b>
-        <button onClick={onClose}>Close</button>
-      </div>
-      <div className="row" style={{ gap: 10 }}>
-        <span className={`tag ${s.status === "ready" ? "ok" : "warn"}`}>{s.status}</span>
-        <span className="muted">{s.mode}</span>
-      </div>
-      {s.status !== "ready" && (
-        <p className="muted">
-          Starting the CELLxGENE viewer on a compute node — a large atlas can take several minutes to load
-          (node-scratch staging cuts this to seconds).
-        </p>
-      )}
-      {s.proxy_url && (
-        <iframe
-          title="viewer"
-          src={s.proxy_url}
-          style={{ width: "100%", height: 520, border: "1px solid var(--fly-border)", borderRadius: 8 }}
-        />
-      )}
+      <Link
+        to={`/view/${dataset.dataset_id}`}
+        className="primary"
+        style={{
+          textAlign: "center",
+          textDecoration: "none",
+          padding: "8px 14px",
+          borderRadius: 6,
+          color: "#001",
+          fontWeight: 600,
+        }}
+      >
+        Open in viewer
+      </Link>
     </div>
   );
 }

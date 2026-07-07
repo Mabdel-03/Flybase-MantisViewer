@@ -14,6 +14,8 @@ the API" guarantee holds.
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -45,12 +47,17 @@ def render_launch(
     internal_port: int | None = None,
     sidecar_dir: str | None = None,
     mode: str = "sleek",
+    default_color: str | None = None,
+    default_embedding: str | None = None,
+    stain_fields: str | None = None,
+    subset_fields: str | None = None,
 ) -> LaunchSpec:
     """Render the launch spec for a specific dataset on a per-session port."""
     internal_port = internal_port or (public_port + 1)
     logs = data_root() / "viewer" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
-    log_path = str(logs / f"viewer_{session_id}_%j.out")
+    # Concrete (no %j) log path — this is a local process, not a Slurm array.
+    log_path = str(logs / f"viewer_{session_id}.out")
     # Only the Slurm --output/--error log path must be space-free (SBATCH reads it
     # unquoted at submit time). The script path and dataset path are passed as
     # normal quoted args and may live under the spaced repo dir — the existing
@@ -67,8 +74,21 @@ def render_launch(
             "CXG_UI_MODE": mode,
         }
     )
+    # Per-dataset UI defaults (the sleek proxy reads these; see run_cellxgene.sh).
+    if default_color:
+        env["CXG_DEFAULT_COLOR"] = default_color
+    if default_embedding:
+        env["CXG_DEFAULT_LAYOUT"] = default_embedding
+    if stain_fields:
+        env["CXG_STAIN_FIELDS"] = stain_fields
+    if subset_fields:
+        env["CXG_SUBSET_FIELDS"] = subset_fields
     if sidecar_dir:
         env["CXG_MINIMAL_DATA_DIR"] = sidecar_dir
+    else:
+        # No WebGL sidecar for this dataset -> use native cellxgene (still themed);
+        # the sleek proxy auto-falls-back, but disable the renderer explicitly.
+        env["CXG_MINIMAL_RENDERER_ENABLED"] = "false"
     # `single` mode = one dataset behind the sleek proxy (never `gateway`, §17.4).
     command = ["bash", str(_run_cellxgene_sh()), "single", dataset_path]
     return LaunchSpec(
@@ -86,6 +106,12 @@ def render_launch(
 class ViewerLauncher:
     """Protocol: launch a rendered spec and return a Slurm/local job id."""
 
+    # A launcher that produces no live origin (dry-run) reports its session ready
+    # immediately, so the UI reaches a terminal state instead of polling forever.
+    # A real Slurm launcher leaves this False: the session stays 'starting' until
+    # a poller confirms the cellxgene origin is up.
+    ready_immediately: bool = False
+
     def launch(self, spec: LaunchSpec) -> str:  # pragma: no cover - interface
         raise NotImplementedError
 
@@ -95,8 +121,13 @@ class ViewerLauncher:
 
 @dataclass
 class LocalDryRunViewerLauncher(ViewerLauncher):
-    """Renders/records the launch without submitting (CI, local demo without HPC)."""
+    """Renders/records the launch without submitting (CI, local demo without HPC).
 
+    No live viewer exists, so its session is 'ready' immediately (a stub the UI
+    renders honestly). ``slurm_id`` is a ``dryrun-`` id the UI can detect.
+    """
+
+    ready_immediately: bool = True
     launched: list[LaunchSpec] = field(default_factory=list)
 
     def launch(self, spec: LaunchSpec) -> str:
@@ -105,3 +136,37 @@ class LocalDryRunViewerLauncher(ViewerLauncher):
 
     def stop(self, job_id: str) -> None:
         return None
+
+
+class LocalProcessViewerLauncher(ViewerLauncher):
+    """Launch a real cellxgene + sleek proxy as a detached local process group.
+
+    Runs ``bash run_cellxgene.sh single <dataset>`` (which blocks on ``wait -n``)
+    in a new session so it is a killable process-group leader. The job id is
+    ``pid-<pid>``; readiness is confirmed separately by probing the origin port.
+    Used directly on the compute node (the owner's demo choice), not via sbatch.
+    """
+
+    ready_immediately = False
+
+    def launch(self, spec: LaunchSpec) -> str:
+        log = Path(spec.log_path)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        fh = log.open("w", encoding="utf-8")
+        proc = subprocess.Popen(
+            spec.command,
+            env={**os.environ, **spec.env},
+            stdout=fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,  # detach into its own process group
+        )
+        return f"pid-{proc.pid}"
+
+    def stop(self, job_id: str) -> None:
+        if not job_id.startswith("pid-"):
+            return
+        try:
+            pid = int(job_id[len("pid-"):])
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        except (ProcessLookupError, ValueError, PermissionError):
+            return

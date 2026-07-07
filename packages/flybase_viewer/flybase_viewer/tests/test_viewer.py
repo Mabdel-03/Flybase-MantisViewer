@@ -50,7 +50,8 @@ def test_session_create_and_reuse():
     launcher = LocalDryRunViewerLauncher()
     mgr = ViewerSessionManager(_MemStore(), launcher)
     r1 = mgr.get_or_create(dataset_id="ds_1", project_id="proj", viewer_h5ad="/data/v.h5ad")
-    assert r1.status == "starting"
+    # dry-run launcher has no origin to wait for -> ready immediately
+    assert r1.status == "ready"
     assert r1.slurm_id.startswith("dryrun-")
     assert len(launcher.launched) == 1
     # second call reuses the active session (no new launch)

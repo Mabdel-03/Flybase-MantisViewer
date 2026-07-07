@@ -1,8 +1,24 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { VisualizationRoute } from "../routes/VisualizationRoute";
 import { ProcessingRoute } from "../routes/ProcessingRoute";
+import { ViewerPage } from "../routes/ViewerPage";
 
 export function App() {
+  return (
+    <Routes>
+      {/* Chrome (header + centered container) wraps the dashboard tabs. */}
+      <Route element={<Chrome />}>
+        <Route path="/" element={<VisualizationRoute />} />
+        <Route path="/processing" element={<ProcessingRoute />} />
+      </Route>
+      {/* Full-bleed viewer page — outside the chrome, fills the viewport. */}
+      <Route path="/view/:datasetId" element={<ViewerPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function Chrome() {
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 24px" }}>
       <header className="row" style={{ justifyContent: "space-between", marginBottom: 20 }}>
@@ -15,11 +31,7 @@ export function App() {
           <TabLink to="/processing">Processing</TabLink>
         </nav>
       </header>
-      <Routes>
-        <Route path="/" element={<VisualizationRoute />} />
-        <Route path="/processing" element={<ProcessingRoute />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Outlet />
     </div>
   );
 }

@@ -1,37 +1,123 @@
-"""Viewer service — SQLModel-backed SessionStore + a configured session manager.
+"""Viewer service — per-dataset live CELLxGENE viewers + single-active routing.
 
-Bridges the light ``flybase_viewer.ViewerSessionManager`` to the DB. The launcher
-is a LocalDryRunViewerLauncher unless real Slurm is wired (Step 6): the session
-record + proxied URL are produced either way, so the UI flow is identical.
+Opening a dataset launches (or reuses) a cellxgene process serving THAT dataset's
+``viewer_h5ad`` on a per-session loopback port, and makes it the active origin the
+``/cxg`` reverse-proxy streams to. The full-screen UI shows one viewer at a time,
+so single-active-at-root is correct; true simultaneous multi-viewer
+(subdomain-per-session) stays deferred.
+
+A module-level registry maps ``viewer_h5ad -> origin/pid/port`` so repeated opens
+reuse a running process. The atlas (already running, externally managed) is seeded
+from ``FLYBASE_LIVE_VIEWER_ORIGIN`` + ``FLYBASE_LIVE_VIEWER_H5AD`` so it is never
+relaunched (8-12 min + a duplicate 10 GB in RAM).
 """
 
 from __future__ import annotations
 
+import os
+import socket
+import threading
+import urllib.request
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
 
-from flybase_viewer import LocalDryRunViewerLauncher, ViewerSessionManager
+from flybase_shared.ids import new_id
+from flybase_viewer import LocalDryRunViewerLauncher, LocalProcessViewerLauncher, render_launch
 from flybase_viewer.session_manager import SessionRecord
 
 from ..models.db_models import Dataset, ViewerSession
+from .viewer_proxy import set_active_viewer
+
+# ---------------------------------------------------------------------------
+# Process registry + port allocation (module-level; the API is single-process).
+# ---------------------------------------------------------------------------
+_PORT_LOW, _PORT_HIGH = 5010, 5400  # public ports (even); internal = public + 1
+_lock = threading.Lock()
 
 
+@dataclass
+class ViewerProc:
+    origin: str
+    port: int
+    pid: int | None  # None -> externally managed (the atlas); never killed
+
+
+# viewer_h5ad path -> ViewerProc
+_registry: dict[str, ViewerProc] = {}
+_seeded = False
+
+
+def _seed_atlas() -> None:
+    """Register the externally-launched atlas viewer so it is reused, not relaunched."""
+    global _seeded
+    if _seeded:
+        return
+    _seeded = True
+    origin = os.environ.get("FLYBASE_LIVE_VIEWER_ORIGIN")
+    h5ad = os.environ.get("FLYBASE_LIVE_VIEWER_H5AD")
+    if origin and h5ad:
+        _registry[h5ad] = ViewerProc(origin=origin.rstrip("/"), port=0, pid=None)
+
+
+def _origin_ready(origin: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{origin.rstrip('/')}/api/v0.2/config", timeout=3) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _pid_alive(pid: int | None) -> bool:
+    if pid is None:
+        return True  # externally managed
+    try:
+        os.kill(pid, 0)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return pid  # PermissionError still means it exists
+    except OSError:
+        return False
+
+
+def _port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+def _alloc_public_port() -> int:
+    used = {p.port for p in _registry.values() if p.port}
+    for port in range(_PORT_LOW, _PORT_HIGH, 2):
+        if port in used:
+            continue
+        if _port_free(port) and _port_free(port + 1):
+            return port
+    raise RuntimeError("no free viewer port in range")
+
+
+def _launcher():
+    """Real process launcher unless tests opt into dry-run via env."""
+    if os.environ.get("FLYBASE_VIEWER_LAUNCH", "process") == "dryrun":
+        return LocalDryRunViewerLauncher()
+    return LocalProcessViewerLauncher()
+
+
+# ---------------------------------------------------------------------------
+# DB-backed session store (unchanged shape)
+# ---------------------------------------------------------------------------
 class DbSessionStore:
-    """SessionStore backed by the viewer_sessions table."""
-
     def __init__(self, session: Session):
         self.session = session
 
-    def active_session_for_dataset(self, dataset_id: str) -> SessionRecord | None:
-        row = self.session.exec(
+    def active_session_for_dataset(self, dataset_id: str) -> ViewerSession | None:
+        return self.session.exec(
             select(ViewerSession)
             .where(ViewerSession.dataset_id == dataset_id)
             .where(ViewerSession.status.in_(("starting", "ready")))  # type: ignore[attr-defined]
         ).first()
-        return _to_record(row) if row else None
 
-    def save(self, record: SessionRecord) -> SessionRecord:
+    def save(self, record: SessionRecord) -> ViewerSession:
         row = self.session.get(ViewerSession, record.viewer_session_id)
         now = datetime.now(timezone.utc)
         if row is None:
@@ -50,38 +136,108 @@ class DbSessionStore:
         self.session.add(row)
         self.session.commit()
         self.session.refresh(row)
-        return _to_record(row)
-
-    def get(self, viewer_session_id: str) -> SessionRecord | None:
-        row = self.session.get(ViewerSession, viewer_session_id)
-        return _to_record(row) if row else None
+        return row
 
 
-def _to_record(row: ViewerSession) -> SessionRecord:
-    return SessionRecord(
-        viewer_session_id=row.viewer_session_id,
-        dataset_id=row.dataset_id,
-        project_id=row.project_id,
-        status=row.status,
-        mode=row.mode,
-        slurm_id=row.slurm_id,
-        internal_url=row.internal_url,
-        proxy_url=row.proxy_url,
-    )
+def _stain_subset_fields(dataset: Dataset) -> tuple[str, str]:
+    """Pick reasonable stain/subset fields from the dataset's obs columns."""
+    prefer = ["cell_type", "cell_type_v2", "tissue", "sex", "sample_id"]
+    cols = list(dataset.obs_columns or [])
+    chosen = [c for c in prefer if c in cols]
+    chosen += [c for c in cols if c.startswith("leiden_res") and c not in chosen][:1]
+    if not chosen and cols:
+        chosen = cols[:3]
+    fields = ",".join(chosen) or (dataset.default_color or "cell_type")
+    return fields, fields
 
 
-def manager_for(session: Session) -> ViewerSessionManager:
-    # Real Slurm launcher swaps in here in Step 6; dry-run keeps the flow working.
-    return ViewerSessionManager(DbSessionStore(session), LocalDryRunViewerLauncher())
-
-
-def open_session(session: Session, dataset: Dataset) -> SessionRecord:
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+def open_session(session: Session, dataset: Dataset) -> ViewerSession:
+    """Launch or reuse a viewer for ``dataset`` and return the session row."""
+    _seed_atlas()
     viewer_h5ad = dataset.viewer_h5ad_artifact_id
     if not viewer_h5ad:
         raise ValueError(f"dataset {dataset.dataset_id} has no viewer H5AD")
-    return manager_for(session).get_or_create(
-        dataset_id=dataset.dataset_id,
-        project_id=dataset.project_id,
-        viewer_h5ad=viewer_h5ad,
-        sidecar_dir=dataset.sidecar_artifact_id,
-    )
+
+    store = DbSessionStore(session)
+    existing = store.active_session_for_dataset(dataset.dataset_id)
+
+    with _lock:
+        proc = _registry.get(viewer_h5ad)
+        # Reuse a live, reachable origin for this dataset's h5ad.
+        if proc and _pid_alive(proc.pid) and _origin_ready(proc.origin):
+            sid = existing.viewer_session_id if existing else new_id("viewer_session")
+            row = store.save(SessionRecord(
+                viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
+                status="ready", mode="sleek",
+                slurm_id=(existing.slurm_id if existing else "live-reuse"),
+                internal_url=proc.origin, proxy_url=f"/viewer/{sid}/",
+            ))
+            set_active_viewer(sid, dataset.project_id, proc.origin)
+            return row
+
+        # Otherwise launch a fresh cellxgene for this dataset.
+        _registry.pop(viewer_h5ad, None)
+        sid = existing.viewer_session_id if existing else new_id("viewer_session")
+        public_port = _alloc_public_port()
+        origin = f"http://127.0.0.1:{public_port}"
+        stain, subset = _stain_subset_fields(dataset)
+        spec = render_launch(
+            dataset_path=viewer_h5ad, session_id=sid, public_port=public_port,
+            sidecar_dir=dataset.sidecar_artifact_id or None,
+            default_color=dataset.default_color, default_embedding=dataset.default_embedding,
+            stain_fields=stain, subset_fields=subset,
+        )
+        launcher = _launcher()
+        job_id = launcher.launch(spec)
+
+        if getattr(launcher, "ready_immediately", False):
+            # Dry-run stub (tests / no-HPC): no real origin, ready immediately.
+            return store.save(SessionRecord(
+                viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
+                status="ready", mode="sleek", slurm_id=job_id,
+                internal_url=origin, proxy_url=f"/viewer/{sid}/",
+            ))
+
+        pid = int(job_id[4:]) if job_id.startswith("pid-") else None
+        _registry[viewer_h5ad] = ViewerProc(origin=origin, port=public_port, pid=pid)
+        return store.save(SessionRecord(
+            viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
+            status="starting", mode="sleek", slurm_id=job_id,
+            internal_url=origin, proxy_url=f"/viewer/{sid}/",
+        ))
+
+
+def ensure_ready(session: Session, row: ViewerSession) -> ViewerSession:
+    """Lazy readiness: if a starting session's origin now answers, mark it ready
+    and make it the active viewer. Called from the status-poll endpoint."""
+    if row.status == "ready":
+        # Keep the active origin pointing at the last-polled ready session
+        # (single-active-at-root; the full-screen page shows one at a time).
+        if row.internal_url:
+            set_active_viewer(row.viewer_session_id, row.project_id, row.internal_url)
+        return row
+    if row.status == "starting" and row.internal_url and _origin_ready(row.internal_url):
+        row.status = "ready"
+        row.last_accessed_at = datetime.now(timezone.utc)
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        set_active_viewer(row.viewer_session_id, row.project_id, row.internal_url)
+    return row
+
+
+def stop_session(session: Session, row: ViewerSession) -> None:
+    """Stop a session's viewer process (never the externally-managed atlas)."""
+    proc = None
+    ds = session.get(Dataset, row.dataset_id)
+    if ds and ds.viewer_h5ad_artifact_id:
+        proc = _registry.get(ds.viewer_h5ad_artifact_id)
+    if proc and proc.pid is not None:
+        LocalProcessViewerLauncher().stop(f"pid-{proc.pid}")
+        _registry.pop(ds.viewer_h5ad_artifact_id, None)
+    row.status = "stopped"
+    session.add(row)
+    session.commit()

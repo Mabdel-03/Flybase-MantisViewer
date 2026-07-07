@@ -60,9 +60,9 @@ def test_full_loop(client, real_counts_upload, monkeypatch):
     assert ds["n_obs"] == 337
     assert ds["source_processing_job_id"] == job["processing_job_id"]
 
-    # 7. open it in a viewer session (dry-run launcher) -> proxied URL
+    # 7. open it in a viewer session (dry-run launcher -> ready) -> proxied URL
     vs = client.post(f"/api/datasets/{ds['dataset_id']}/viewer-session").json()
-    assert vs["status"] == "starting"
+    assert vs["status"] == "ready"
     assert vs["proxy_url"].startswith("/viewer/")
     # and the real viewer H5AD it points at passes the viewer contract
     from flybase_viewer.validators import validate_viewer_dataset
