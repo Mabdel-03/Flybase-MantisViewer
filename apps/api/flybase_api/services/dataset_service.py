@@ -11,6 +11,37 @@ from flybase_shared.ids import new_id
 from ..models.db_models import Dataset
 
 
+def public_analysis_profile(profile: dict) -> dict:
+    return {key: value for key, value in profile.items() if key != "path"}
+
+
+def build_analysis_profile(path: str | None, *, organism: str) -> dict:
+    if not path:
+        return {
+            "analysis_h5ad_available": False,
+            "organism": organism,
+            "valid_count_sources": [],
+            "obs_fields": [],
+            "sample_key_candidates": [],
+            "cell_type_key_candidates": [],
+            "errors": ["No analysis-grade H5AD is registered"],
+        }
+    try:
+        from flybase_analysis_sdk.profiling import profile_h5ad
+
+        return profile_h5ad(path, organism=organism)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "analysis_h5ad_available": False,
+            "organism": organism,
+            "valid_count_sources": [],
+            "obs_fields": [],
+            "sample_key_candidates": [],
+            "cell_type_key_candidates": [],
+            "errors": [f"Could not profile analysis H5AD: {exc}"],
+        }
+
+
 def register_dataset(
     session: Session,
     *,
@@ -28,6 +59,7 @@ def register_dataset(
     obs_columns: list[str] | None = None,
 ) -> Dataset:
     """Register a validated viewer H5AD as a listable dataset."""
+    profile = build_analysis_profile(analysis_h5ad_path, organism=organism)
     ds = Dataset(
         dataset_id=new_id("dataset"),
         project_id=project_id,
@@ -44,12 +76,26 @@ def register_dataset(
         n_obs=n_obs,
         n_vars=n_vars,
         obs_columns=obs_columns or [],
+        analysis_profile=profile,
         created_at=datetime.now(timezone.utc),
     )
     session.add(ds)
     session.commit()
     session.refresh(ds)
     return ds
+
+
+def ensure_analysis_profile(session: Session, dataset: Dataset) -> dict:
+    if dataset.analysis_profile and dataset.analysis_profile.get("fingerprint"):
+        return dataset.analysis_profile
+    dataset.analysis_profile = build_analysis_profile(
+        dataset.analysis_h5ad_artifact_id,
+        organism=dataset.organism,
+    )
+    session.add(dataset)
+    session.commit()
+    session.refresh(dataset)
+    return dataset.analysis_profile
 
 
 def list_datasets(session: Session, project_id: str) -> list[Dataset]:

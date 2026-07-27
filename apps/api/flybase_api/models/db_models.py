@@ -127,9 +127,16 @@ class ProcessingPlan(SQLModel, table=True):
     organism: str
     assay: str
     reference_id: Optional[str] = None
+    experience_mode: str = "automatic"
+    catalog_version: str = "processing_catalog_v1"
+    revision: int = 1
+    sections: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     stages: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     decisions: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    compute_estimate: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: Optional[datetime] = None
+    finalized_at: Optional[datetime] = None
 
 
 class ProcessingJob(SQLModel, table=True):
@@ -143,6 +150,10 @@ class ProcessingJob(SQLModel, table=True):
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
     current_stage: Optional[str] = None
+    current_section_id: Optional[str] = None
+    awaiting_decision_id: Optional[str] = None
+    result_dataset_id: Optional[str] = None
+    execution_backend: str = "local"
     slurm_jobs: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     failure_summary: Optional[str] = None
 
@@ -159,15 +170,76 @@ class JobEvent(SQLModel, table=True):
     payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
 
 
+class ProcessingTaskRun(SQLModel, table=True):
+    __tablename__ = "processing_task_runs"
+    __table_args__ = (Index("ix_processing_task_job_section", "processing_job_id", "section_id"),)
+    processing_task_run_id: str = Field(primary_key=True)
+    processing_job_id: str = Field(foreign_key="processing_jobs.processing_job_id", index=True)
+    section_id: str = Field(index=True)
+    stage_name: str
+    candidate_id: Optional[str] = Field(default=None, index=True)
+    attempt: int = 1
+    status: str = "pending"
+    parameters: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    slurm_jobs: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    metrics: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    input_artifact_id: Optional[str] = None
+    output_artifact_id: Optional[str] = None
+    failure_summary: Optional[str] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+
+class ProcessingSweepCandidate(SQLModel, table=True):
+    __tablename__ = "processing_sweep_candidates"
+    __table_args__ = (Index("ix_processing_candidate_job_section", "processing_job_id", "section_id"),)
+    processing_sweep_candidate_id: str = Field(primary_key=True)
+    processing_job_id: str = Field(foreign_key="processing_jobs.processing_job_id", index=True)
+    section_id: str = Field(index=True)
+    parameters: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    status: str = "pending"
+    score: Optional[float] = None
+    score_breakdown: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    recommendation_reason: Optional[str] = None
+    output_artifact_id: Optional[str] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class ProcessingDecision(SQLModel, table=True):
+    __tablename__ = "processing_decisions"
+    __table_args__ = (Index("ix_processing_decision_job_status", "processing_job_id", "status"),)
+    processing_decision_id: str = Field(primary_key=True)
+    processing_job_id: str = Field(foreign_key="processing_jobs.processing_job_id", index=True)
+    section_id: str = Field(index=True)
+    kind: str
+    status: str = "pending"
+    prompt: str
+    options: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    recommended_option_id: Optional[str] = None
+    recommendation: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    selected_option_id: Optional[str] = None
+    selection_source: Optional[str] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+    resolved_at: Optional[datetime] = None
+
+
 class Artifact(SQLModel, table=True):
     __tablename__ = "artifacts"
     artifact_id: str = Field(primary_key=True)
     project_id: str = Field(foreign_key="projects.project_id", index=True)
     processing_job_id: Optional[str] = Field(default=None, index=True)
+    analysis_run_id: Optional[str] = Field(default=None, foreign_key="analysis_runs.analysis_run_id", index=True)
+    processing_task_run_id: Optional[str] = Field(default=None, index=True)
+    processing_sweep_candidate_id: Optional[str] = Field(default=None, index=True)
+    section_id: Optional[str] = Field(default=None, index=True)
     stage: Optional[str] = None
     kind: str
     display_name: str
     path: str
+    mime_type: Optional[str] = None
+    metadata_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column("metadata", JSON))
+    retention_class: str = "diagnostic"
     sha256: Optional[str] = None
     size_bytes: int = 0
     created_at: datetime = Field(default_factory=_utcnow)
@@ -191,6 +263,83 @@ class Dataset(SQLModel, table=True):
     n_obs: int = 0
     n_vars: int = 0
     obs_columns: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    analysis_profile: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class MetadataAttachment(SQLModel, table=True):
+    __tablename__ = "metadata_attachments"
+    metadata_attachment_id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    created_by: str
+    display_name: str
+    path: str
+    key_column: str
+    profile: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class AnalysisResource(SQLModel, table=True):
+    __tablename__ = "analysis_resources"
+    analysis_resource_id: str = Field(primary_key=True)
+    project_id: Optional[str] = Field(default=None, foreign_key="projects.project_id", index=True)
+    name: str
+    kind: str = Field(index=True)
+    organism: str = Field(index=True)
+    gene_id_namespace: str = "unknown"
+    version: str
+    path: str
+    sha256: Optional[str] = None
+    metadata_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column("metadata", JSON))
+    status: str = "available"
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class AnalysisRun(SQLModel, table=True):
+    __tablename__ = "analysis_runs"
+    __table_args__ = (Index("ix_analysis_runs_project_created", "project_id", "created_at"),)
+    analysis_run_id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    submitted_by: str
+    name: str
+    analysis_type: str = Field(index=True)
+    status: str = "queued"
+    spec: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    current_stage: Optional[str] = None
+    slurm_jobs: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    retry_count: int = 0
+    result_summary: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    failure_summary: Optional[str] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+
+class AnalysisEvent(SQLModel, table=True):
+    __tablename__ = "analysis_events"
+    __table_args__ = (Index("ix_analysis_events_run_ts", "analysis_run_id", "timestamp"),)
+    analysis_event_id: str = Field(primary_key=True)
+    analysis_run_id: str = Field(foreign_key="analysis_runs.analysis_run_id", index=True)
+    timestamp: datetime = Field(default_factory=_utcnow)
+    level: str = "info"
+    stage: Optional[str] = None
+    message: str = ""
+    payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+
+
+class AnalysisCache(SQLModel, table=True):
+    __tablename__ = "analysis_caches"
+    __table_args__ = (Index("ux_analysis_cache_key", "project_id", "cache_key", unique=True),)
+    analysis_cache_id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    source_analysis_run_id: Optional[str] = Field(default=None, foreign_key="analysis_runs.analysis_run_id", index=True)
+    kind: str = Field(index=True)
+    cache_key: str
+    path: str
+    manifest: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_utcnow)
 
 
@@ -211,5 +360,7 @@ class ViewerSession(SQLModel, table=True):
 
 ALL_TABLES = [
     Project, Upload, UploadFile, UploadInspection, DatasetInput, ReferenceGenome,
-    MarkerFile, ProcessingPlan, ProcessingJob, JobEvent, Artifact, Dataset, ViewerSession,
+    MarkerFile, ProcessingPlan, ProcessingJob, JobEvent, ProcessingTaskRun,
+    ProcessingSweepCandidate, ProcessingDecision, Artifact, Dataset,
+    MetadataAttachment, AnalysisResource, AnalysisRun, AnalysisEvent, AnalysisCache, ViewerSession,
 ]

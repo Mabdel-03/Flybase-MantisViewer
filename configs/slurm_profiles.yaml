@@ -25,6 +25,12 @@ profiles:
   cellbender_gpu_long: {partition: pi_lhtsai,   cpus: 8,  mem_gb: 64,  time_minutes: 2880, gpus: 1}
   cellranger:       {partition: mit_normal,     cpus: 16, mem_gb: 96,  time_minutes: 700,  gpus: 0}
   viewer:           {partition: mit_normal,     cpus: 4,  mem_gb: 48,  time_minutes: 700,  gpus: 0}
+  # Analysis engines. These are displayable defaults and remain administrator
+  # configuration; users configure scientific models, not raw scheduler flags.
+  analysis_deg:        {partition: pi_lhtsai, cpus: 4,  mem_gb: 200, time_minutes: 1440, gpus: 0}
+  analysis_proportion: {partition: pi_lhtsai, cpus: 8,  mem_gb: 64,  time_minutes: 1440, gpus: 0}
+  analysis_tf:         {partition: pi_lhtsai, cpus: 8,  mem_gb: 64,  time_minutes: 1440, gpus: 0}
+  analysis_regulon:    {partition: pi_lhtsai, cpus: 20, mem_gb: 400, time_minutes: 2880, gpus: 0}
 
 # Stage -> default profile. The planner may promote memory/time from n_obs.
 stage_profiles:

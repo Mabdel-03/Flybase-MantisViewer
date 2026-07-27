@@ -1,0 +1,11 @@
+name: flybase-cellbender
+channels: [conda-forge, bioconda, pytorch]
+dependencies:
+  - python=3.11
+  - pytorch>=2.2
+  - pytorch-cuda=12.1
+  - h5py>=3.10
+  - numpy>=1.26,<2
+  - pip
+  - pip:
+      - cellbender==0.3.2

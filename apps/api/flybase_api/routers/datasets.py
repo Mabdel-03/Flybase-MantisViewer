@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlmodel import Session
 
@@ -12,6 +12,7 @@ from ..auth import Principal, get_current_user
 from ..db import get_session
 from ..models.db_models import Dataset
 from ..services import dataset_service
+from ..services import metadata_service
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -35,7 +36,15 @@ def list_datasets(
     session: Session = Depends(get_session),
 ):
     rows = dataset_service.list_datasets(session, principal.project_id)
-    return [DatasetSchema.model_validate(r.model_dump()) for r in rows]
+    result: list[DatasetSchema] = []
+    for row in rows:
+        dataset_service.ensure_analysis_profile(session, row)
+        # Profile backfills commit their transaction and expire other ORM rows,
+        # so materialize each response while the refreshed row is still loaded.
+        payload = row.model_dump()
+        payload["analysis_profile"] = dataset_service.public_analysis_profile(row.analysis_profile)
+        result.append(DatasetSchema.model_validate(payload))
+    return result
 
 
 @router.get("/{dataset_id}", response_model=DatasetSchema)
@@ -47,7 +56,66 @@ def get_dataset(
     ds = session.get(Dataset, dataset_id)
     if not ds or ds.project_id != principal.project_id:
         raise HTTPException(status_code=404, detail=f"dataset {dataset_id} not found")
-    return DatasetSchema.model_validate(ds.model_dump())
+    dataset_service.ensure_analysis_profile(session, ds)
+    payload = ds.model_dump()
+    payload["analysis_profile"] = dataset_service.public_analysis_profile(ds.analysis_profile)
+    return DatasetSchema.model_validate(payload)
+
+
+@router.get("/{dataset_id}/analysis-profile")
+def analysis_profile(
+    dataset_id: str,
+    principal: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    ds = session.get(Dataset, dataset_id)
+    if not ds or ds.project_id != principal.project_id:
+        raise HTTPException(status_code=404, detail=f"dataset {dataset_id} not found")
+    return dataset_service.public_analysis_profile(
+        dataset_service.ensure_analysis_profile(session, ds)
+    )
+
+
+@router.get("/{dataset_id}/metadata")
+def list_metadata(
+    dataset_id: str,
+    principal: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    ds = session.get(Dataset, dataset_id)
+    if not ds or ds.project_id != principal.project_id:
+        raise HTTPException(status_code=404, detail=f"dataset {dataset_id} not found")
+    return [
+        metadata_service.public_payload(row)
+        for row in metadata_service.list_attachments(session, dataset_id, principal.project_id)
+    ]
+
+
+@router.post("/{dataset_id}/metadata")
+def attach_metadata(
+    dataset_id: str,
+    key_column: str = Form(...),
+    local_path: str | None = Form(None),
+    file: UploadFile | None = File(None),
+    principal: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    ds = session.get(Dataset, dataset_id)
+    if not ds or ds.project_id != principal.project_id:
+        raise HTTPException(status_code=404, detail=f"dataset {dataset_id} not found")
+    try:
+        row = metadata_service.create_attachment(
+            session,
+            dataset=ds,
+            project_id=principal.project_id,
+            user_id=principal.user_id,
+            key_column=key_column,
+            upload=file,
+            local_path=local_path,
+        )
+        return metadata_service.public_payload(row)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/register", response_model=DatasetSchema)
@@ -70,7 +138,9 @@ def register(
         n_vars=req.n_vars,
         obs_columns=req.obs_columns,
     )
-    return DatasetSchema.model_validate(ds.model_dump())
+    payload = ds.model_dump()
+    payload["analysis_profile"] = dataset_service.public_analysis_profile(ds.analysis_profile)
+    return DatasetSchema.model_validate(payload)
 
 
 @router.post("/{dataset_id}/archive")

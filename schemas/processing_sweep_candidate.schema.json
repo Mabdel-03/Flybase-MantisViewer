@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "output_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Artifact Id"
+    },
+    "parameters": {
+      "additionalProperties": true,
+      "title": "Parameters",
+      "type": "object"
+    },
+    "processing_job_id": {
+      "title": "Processing Job Id",
+      "type": "string"
+    },
+    "processing_sweep_candidate_id": {
+      "title": "Processing Sweep Candidate Id",
+      "type": "string"
+    },
+    "recommendation_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommendation Reason"
+    },
+    "score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Score"
+    },
+    "score_breakdown": {
+      "additionalProperties": true,
+      "title": "Score Breakdown",
+      "type": "object"
+    },
+    "section_id": {
+      "title": "Section Id",
+      "type": "string"
+    },
+    "status": {
+      "default": "pending",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "processing_sweep_candidate_id",
+    "processing_job_id",
+    "section_id",
+    "created_at"
+  ],
+  "title": "ProcessingSweepCandidate",
+  "type": "object"
+}

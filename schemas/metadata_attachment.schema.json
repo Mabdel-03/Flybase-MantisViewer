@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "key_column": {
+      "title": "Key Column",
+      "type": "string"
+    },
+    "metadata_attachment_id": {
+      "title": "Metadata Attachment Id",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "profile": {
+      "additionalProperties": true,
+      "title": "Profile",
+      "type": "object"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "metadata_attachment_id",
+    "dataset_id",
+    "project_id",
+    "created_by",
+    "display_name",
+    "path",
+    "key_column",
+    "created_at"
+  ],
+  "title": "MetadataAttachment",
+  "type": "object"
+}

@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "SelectionSource": {
+      "enum": [
+        "user",
+        "rules",
+        "agent",
+        "catalog_default"
+      ],
+      "title": "SelectionSource",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "options": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Options",
+      "type": "array"
+    },
+    "processing_decision_id": {
+      "title": "Processing Decision Id",
+      "type": "string"
+    },
+    "processing_job_id": {
+      "title": "Processing Job Id",
+      "type": "string"
+    },
+    "prompt": {
+      "title": "Prompt",
+      "type": "string"
+    },
+    "recommendation": {
+      "additionalProperties": true,
+      "title": "Recommendation",
+      "type": "object"
+    },
+    "recommended_option_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommended Option Id"
+    },
+    "resolved_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolved At"
+    },
+    "section_id": {
+      "title": "Section Id",
+      "type": "string"
+    },
+    "selected_option_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Selected Option Id"
+    },
+    "selection_source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SelectionSource"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "status": {
+      "default": "pending",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "processing_decision_id",
+    "processing_job_id",
+    "section_id",
+    "kind",
+    "prompt",
+    "created_at"
+  ],
+  "title": "ProcessingDecision",
+  "type": "object"
+}

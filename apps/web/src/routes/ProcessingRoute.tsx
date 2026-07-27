@@ -1,248 +1,122 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/apiClient";
-import type { ProcessingJob, ProcessingPlan, UploadInspection } from "../lib/types";
+import type { ExperienceMode, UploadInspection } from "../lib/types";
 
-type Step = "upload" | "inspect" | "configure" | "plan" | "monitor" | "results";
+const modes: { id: ExperienceMode; title: string; eyebrow: string; description: string; detail: string }[] = [
+  { id: "automatic", title: "Full automation", eyebrow: "Let Flybase decide", description: "Build and run a complete recommended workflow.", detail: "Rules select safe defaults and sweep candidates while every diagnostic is still saved." },
+  { id: "guided", title: "Guided review", eyebrow: "Recommended", description: "Start from a complete plan and approve each section.", detail: "Change methods or parameters up front, then inspect evidence as the run progresses." },
+  { id: "manual", title: "Manual configuration", eyebrow: "Blank scientific slate", description: "Add only the processing sections you want.", detail: "Required validation and output plumbing stay protected; every scientific choice is yours." },
+];
 
 export function ProcessingRoute() {
-  const [step, setStep] = useState<Step>("upload");
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<ExperienceMode | null>(null);
   const [localPath, setLocalPath] = useState("");
   const [uploadId, setUploadId] = useState<string | null>(null);
   const [inspection, setInspection] = useState<UploadInspection | null>(null);
   const [organism, setOrganism] = useState("drosophila");
   const [presetId, setPresetId] = useState("generic_drosophila_scRNA");
-  const [referenceId, setReferenceId] = useState<string>("");
-  const [plan, setPlan] = useState<ProcessingPlan | null>(null);
-  const [job, setJob] = useState<ProcessingJob | null>(null);
-
+  const [referenceId, setReferenceId] = useState("");
   const references = useQuery({ queryKey: ["references"], queryFn: api.listReferences });
+  const catalog = useQuery({
+    queryKey: ["processing-catalog", inspection?.input_kind, uploadId],
+    queryFn: () => api.getProcessingCatalog(inspection?.input_kind ?? "unknown", undefined, uploadId ?? undefined),
+    enabled: Boolean(inspection),
+  });
 
-  const createUpload = useMutation({
-    mutationFn: () => api.createUpload(localPath),
-    onSuccess: async (u) => {
-      setUploadId(u.upload_id);
-      const insp = await api.inspectUpload(u.upload_id);
-      setInspection(insp);
-      if (insp.organism_guess && insp.organism_guess !== "unknown") setOrganism(insp.organism_guess);
-      setStep("inspect");
+  const inspect = useMutation({
+    mutationFn: async () => {
+      const upload = await api.createUpload(localPath);
+      const result = await api.inspectUpload(upload.upload_id);
+      return { uploadId: upload.upload_id, result };
+    },
+    onSuccess: ({ uploadId: id, result }) => {
+      setUploadId(id); setInspection(result);
+      if (result.organism_guess && result.organism_guess !== "unknown") setOrganism(result.organism_guess);
     },
   });
 
-  const createPlan = useMutation({
-    mutationFn: () =>
-      api.createPlan({
-        upload_id: uploadId!,
-        organism,
-        preset_id: presetId,
-        reference_id: referenceId || undefined,
-      }),
-    onSuccess: (p) => {
-      setPlan(p);
-      setStep("plan");
+  const createWorkflow = useMutation({
+    mutationFn: async () => {
+      const plan = await api.createPlan({
+        upload_id: uploadId!, organism, preset_id: presetId,
+        reference_id: referenceId || undefined, experience_mode: mode!,
+      });
+      if (mode === "automatic") {
+        const job = await api.createJob(plan.processing_plan_id);
+        return { route: `/processing/runs/${job.processing_job_id}` };
+      }
+      return { route: `/processing/plans/${plan.processing_plan_id}` };
     },
+    onSuccess: ({ route }) => navigate(route),
   });
 
-  const runJob = useMutation({
-    mutationFn: () => api.createJob(plan!.processing_plan_id),
-    onSuccess: (j) => {
-      setJob(j);
-      setStep(j.status === "succeeded" ? "results" : "monitor");
-    },
-  });
+  if (!mode) {
+    return (
+      <div className="stack processing-page">
+        <div className="processing-heading">
+          <div><span className="eyebrow">New processing run</span><h2>How involved would you like to be?</h2>
+            <p className="muted compact">Every option produces the same auditable plan, diagnostics, and reproducible outputs.</p></div>
+        </div>
+        <div className="experience-grid">
+          {modes.map((item, index) => (
+            <button key={item.id} className={`experience-card ${item.id === "guided" ? "recommended" : ""}`} onClick={() => setMode(item.id)}>
+              <span className="experience-number">0{index + 1}</span>
+              <span className="eyebrow">{item.eyebrow}</span>
+              <strong>{item.title}</strong><span>{item.description}</span><small>{item.detail}</small>
+              <span className="choose-line">Choose {item.title.toLowerCase()} →</span>
+            </button>
+          ))}
+        </div>
+        <div className="processing-promise"><span>✓</span><div><b>Nothing becomes a black box.</b><small>Diagnostic figures, parameters, logs, and recommendations are preserved in every mode.</small></div></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="stack">
-      <h2 style={{ margin: 0 }}>Process a dataset</h2>
-      <Stepper step={step} />
-
-      {step === "upload" && (
-        <div className="panel stack">
-          <b>1 · Upload</b>
-          <p className="muted" style={{ marginTop: -4 }}>
-            For the Engaging demo, register an existing server-side path (H5AD counts + a marker TSV).
-            FASTQ upload is coming soon.
-          </p>
-          <input
-            placeholder="/absolute/path/to/upload_dir"
-            value={localPath}
-            onChange={(e) => setLocalPath(e.target.value)}
-          />
-          <button className="primary" onClick={() => createUpload.mutate()} disabled={!localPath || createUpload.isPending}>
-            {createUpload.isPending ? "Registering…" : "Register & inspect"}
-          </button>
-          <Err e={createUpload.error} />
-        </div>
-      )}
-
-      {step === "inspect" && inspection && (
-        <div className="panel stack">
-          <b>2 · Inspection</b>
-          <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
-            <Fact k="Detected" v={inspection.input_kind} />
-            <Fact k="Cells" v={inspection.n_obs?.toLocaleString() ?? "—"} />
-            <Fact k="Genes" v={inspection.n_vars?.toLocaleString() ?? "—"} />
-            <Fact k="Embeddings" v={inspection.embeddings.join(", ") || "none"} />
-          </div>
-          <Warnings items={inspection.warnings} />
-          {inspection.errors.length > 0 ? (
-            <div style={{ color: "var(--fly-danger)" }}>{inspection.errors.join("; ")}</div>
-          ) : (
-            <button className="primary" onClick={() => setStep("configure")}>Configure →</button>
-          )}
-        </div>
-      )}
-
-      {step === "configure" && (
-        <div className="panel stack">
-          <b>3 · Configure</b>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="muted">Organism</span>
-            <select value={organism} onChange={(e) => setOrganism(e.target.value)}>
-              <option value="drosophila">drosophila</option>
-              <option value="human">human</option>
-              <option value="mouse">mouse</option>
-            </select>
-          </label>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="muted">Preset</span>
-            <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
-              <option value="generic_drosophila_scRNA">generic_drosophila_scRNA</option>
-              <option value="custom">custom</option>
-              <option value="rosmap_tsai_legacy">rosmap_tsai_legacy</option>
-            </select>
-          </label>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="muted">Reference (optional for H5AD counts)</span>
-            <select value={referenceId} onChange={(e) => setReferenceId(e.target.value)}>
-              <option value="">— none —</option>
-              {references.data?.map((r) => (
-                <option key={r.reference_id} value={r.reference_id}>{r.display_name}</option>
-              ))}
-            </select>
-          </label>
-          <button className="primary" onClick={() => createPlan.mutate()} disabled={createPlan.isPending}>
-            {createPlan.isPending ? "Planning…" : "Create plan →"}
-          </button>
-          <Err e={createPlan.error} />
-        </div>
-      )}
-
-      {step === "plan" && plan && (
-        <div className="panel stack">
-          <b>4 · Plan review</b>
-          <div className="row" style={{ gap: 10 }}>
-            <span className="tag ok">{plan.status}</span>
-            <span className="muted">{plan.preset_id} · {plan.organism}</span>
-          </div>
-          <div className="stack" style={{ gap: 4 }}>
-            {plan.stages.map((s) => (
-              <div key={s.stage_id} className="row" style={{ justifyContent: "space-between" }}>
-                <span className="row" style={{ gap: 8 }}>
-                  <span className={`tag ${s.enabled ? "ok" : "off"}`}>{s.enabled ? "on" : "skip"}</span>
-                  <code>{s.name}</code>
-                </span>
-                <span className="muted" style={{ fontSize: 12 }}>{s.reason}</span>
-              </div>
-            ))}
-          </div>
-          {plan.decisions.length > 0 && (
-            <div className="muted" style={{ fontSize: 13 }}>
-              Checkpoints: {plan.decisions.map((d) => d.decision_key).join(", ")}
+    <div className="stack processing-page">
+      <div className="processing-heading between row">
+        <div><span className="eyebrow">{modes.find((item) => item.id === mode)?.title}</span><h2>Register and inspect your dataset</h2>
+          <p className="muted compact">Flybase adapts the available sections to the detected input contract.</p></div>
+        <button onClick={() => { setMode(null); setInspection(null); }}>Change experience</button>
+      </div>
+      {!inspection ? (
+        <section className="panel processing-panel stack">
+          <div className="stage-title"><span>1</span><div><h3>Dataset source</h3><p>Register an existing server-side directory for this Engaging deployment.</p></div></div>
+          <label className="field-label stack"><span>Absolute dataset path</span>
+            <input aria-label="Absolute dataset path" placeholder="/orcd/data/.../upload" value={localPath} onChange={(event) => setLocalPath(event.target.value)} /></label>
+          <div className="wizard-actions"><span className="muted small">H5AD, Cell Ranger H5, CellBender H5, and GEX FASTQ bundles</span>
+            <button className="primary" disabled={!localPath || inspect.isPending} onClick={() => inspect.mutate()}>{inspect.isPending ? "Inspecting…" : "Register & inspect →"}</button></div>
+          <ErrorMessage error={inspect.error} />
+        </section>
+      ) : (
+        <>
+          <section className="panel processing-panel stack">
+            <div className="stage-title"><span>2</span><div><h3>Inspection complete</h3><p>Confirm the biological context before the plan is compiled.</p></div></div>
+            <div className="inspection-facts">
+              <Fact label="Input" value={inspection.input_kind.replaceAll("_", " ")} />
+              <Fact label="Cells" value={inspection.n_obs?.toLocaleString() ?? "Pending quantification"} />
+              <Fact label="Genes" value={inspection.n_vars?.toLocaleString() ?? "Pending quantification"} />
+              <Fact label="Embeddings" value={inspection.embeddings.join(", ") || "None detected"} />
             </div>
-          )}
-          <button className="primary" onClick={() => runJob.mutate()} disabled={runJob.isPending}>
-            {runJob.isPending ? "Running…" : "Run"}
-          </button>
-          <Err e={runJob.error} />
-        </div>
-      )}
-
-      {(step === "monitor" || step === "results") && job && (
-        <JobPanel jobId={job.processing_job_id} initial={job} />
-      )}
-    </div>
-  );
-}
-
-function JobPanel({ jobId, initial }: { jobId: string; initial: ProcessingJob }) {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const job = useQuery({
-    queryKey: ["job", jobId],
-    queryFn: () => api.getJob(jobId),
-    initialData: initial,
-    refetchInterval: (q) => (["succeeded", "failed", "canceled"].includes(q.state.data?.status ?? "") ? false : 2000),
-  });
-  const events = useQuery({
-    queryKey: ["job-events", jobId],
-    queryFn: () => api.getJobEvents(jobId),
-    refetchInterval: 2000,
-  });
-  const j = job.data ?? initial;
-  const done = j.status === "succeeded";
-  return (
-    <div className="panel stack">
-      <b>{done ? "7 · Results" : "5 · Run monitor"}</b>
-      <div className="row" style={{ gap: 10 }}>
-        <span className={`tag ${done ? "ok" : j.status === "failed" ? "warn" : ""}`}>{j.status}</span>
-        {j.current_stage && <span className="muted">stage: {j.current_stage}</span>}
-      </div>
-      {j.failure_summary && <div style={{ color: "var(--fly-danger)" }}>{j.failure_summary}</div>}
-      <div className="stack" style={{ gap: 3, maxHeight: 220, overflow: "auto" }}>
-        {events.data?.events.map((e, i) => (
-          <div key={i} className="row" style={{ gap: 8, fontSize: 13 }}>
-            <span className={`tag ${e.level === "error" ? "warn" : "off"}`}>{e.level}</span>
-            <span className="muted">{e.message}</span>
-          </div>
-        ))}
-      </div>
-      {done && (
-        <button className="primary" onClick={() => { qc.invalidateQueries({ queryKey: ["datasets"] }); navigate("/"); }}>
-          Open in Visualization →
-        </button>
+            {inspection.warnings.length > 0 && <div className="message-list warning">{inspection.warnings.map((warning) => <div key={warning}>{warning}</div>)}</div>}
+            <div className="form-grid">
+              <label className="field-label stack"><span>Organism</span><select aria-label="Organism" value={organism} onChange={(event) => setOrganism(event.target.value)}><option value="drosophila">Drosophila</option><option value="human">Human</option><option value="mouse">Mouse</option></select></label>
+              <label className="field-label stack"><span>Starting preset</span><select aria-label="Starting preset" value={presetId} onChange={(event) => setPresetId(event.target.value)}><option value="generic_drosophila_scRNA">Generic Drosophila scRNA</option><option value="custom">Neutral custom</option><option value="rosmap_tsai_legacy">ROSMAP legacy</option></select></label>
+              <label className="field-label stack"><span>Reference</span><select aria-label="Reference" value={referenceId} onChange={(event) => setReferenceId(event.target.value)}><option value="">No reference required</option>{references.data?.filter((ref) => ref.organism === organism).map((ref) => <option key={ref.reference_id} value={ref.reference_id}>{ref.display_name}</option>)}</select></label>
+              <div className="capability-summary"><span className="muted small">Available modules</span><b>{catalog.data?.modules.filter((module) => module.applicable).length ?? "—"}</b><small>{catalog.data?.tools.filter((tool) => tool.available).length ?? 0} external tools detected</small></div>
+            </div>
+          </section>
+          <div className="wizard-actions"><button onClick={() => setInspection(null)}>← Back</button>
+            <button className="primary" disabled={createWorkflow.isPending || inspection.errors.length > 0} onClick={() => createWorkflow.mutate()}>{createWorkflow.isPending ? "Compiling…" : mode === "automatic" ? "Build & run automatically →" : `Create ${mode} plan →`}</button></div>
+          <ErrorMessage error={createWorkflow.error} />
+        </>
       )}
     </div>
   );
 }
 
-function Stepper({ step }: { step: Step }) {
-  const steps: Step[] = ["upload", "inspect", "configure", "plan", "monitor", "results"];
-  const idx = steps.indexOf(step);
-  return (
-    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-      {steps.map((s, i) => (
-        <span key={s} className={`tag ${i === idx ? "ok" : i < idx ? "" : "off"}`}>{i + 1}. {s}</span>
-      ))}
-    </div>
-  );
-}
-
-function Fact({ k, v }: { k: string; v: string }) {
-  return (
-    <span className="stack" style={{ gap: 2 }}>
-      <span className="muted" style={{ fontSize: 12 }}>{k}</span>
-      <b>{v}</b>
-    </span>
-  );
-}
-
-function Warnings({ items }: { items: string[] }) {
-  if (!items.length) return null;
-  return (
-    <div className="stack" style={{ gap: 4 }}>
-      {items.map((w, i) => (
-        <div key={i} className="row" style={{ gap: 8 }}>
-          <span className="tag warn">warn</span>
-          <span className="muted" style={{ fontSize: 13 }}>{w}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Err({ e }: { e: unknown }) {
-  if (!e) return null;
-  return <div style={{ color: "var(--fly-danger)", fontSize: 13 }}>{String(e)}</div>;
-}
+function Fact({ label, value }: { label: string; value: string }) { return <div><span>{label}</span><b>{value}</b></div>; }
+function ErrorMessage({ error }: { error: unknown }) { return error ? <div className="inline-error">{String(error)}</div> : null; }

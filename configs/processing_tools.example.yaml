@@ -1,0 +1,15 @@
+# Deployment-owned executable paths. The API reads the equivalent environment
+# variables so no user-supplied value ever reaches a shell command.
+tools:
+  cellranger:
+    env: FLYBASE_CELLRANGER_BIN
+    example: /orcd/software/cellranger-10.1.0/cellranger
+  cellbender:
+    env: FLYBASE_CELLBENDER_BIN
+    example: /orcd/data/lhtsai/001/conda_envs/flybase-cellbender/bin/cellbender
+  processing_python:
+    env: FLYBASE_PROC_PYTHON
+    example: /orcd/data/lhtsai/001/conda_envs/flybase-processing/bin/python
+  rscript:
+    env: FLYBASE_RSCRIPT_BIN
+    example: /orcd/data/lhtsai/001/conda_envs/flybase-doublets/bin/Rscript

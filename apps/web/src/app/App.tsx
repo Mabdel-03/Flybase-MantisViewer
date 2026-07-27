@@ -1,7 +1,11 @@
 import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { VisualizationRoute } from "../routes/VisualizationRoute";
 import { ProcessingRoute } from "../routes/ProcessingRoute";
+import { ProcessingPlanRoute } from "../routes/ProcessingPlanRoute";
+import { ProcessingRunRoute } from "../routes/ProcessingRunRoute";
 import { ViewerPage } from "../routes/ViewerPage";
+import { AnalysisRoute } from "../routes/AnalysisRoute";
+import { AnalysisRunRoute } from "../routes/AnalysisRunRoute";
 
 export function App() {
   return (
@@ -10,6 +14,10 @@ export function App() {
       <Route element={<Chrome />}>
         <Route path="/" element={<VisualizationRoute />} />
         <Route path="/processing" element={<ProcessingRoute />} />
+        <Route path="/processing/plans/:planId" element={<ProcessingPlanRoute />} />
+        <Route path="/processing/runs/:jobId" element={<ProcessingRunRoute />} />
+        <Route path="/analysis" element={<AnalysisRoute />} />
+        <Route path="/analysis/runs/:runId" element={<AnalysisRunRoute />} />
       </Route>
       {/* Full-bleed viewer page — outside the chrome, fills the viewport. */}
       <Route path="/view/:datasetId" element={<ViewerPage />} />
@@ -20,15 +28,16 @@ export function App() {
 
 function Chrome() {
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 24px" }}>
-      <header className="row" style={{ justifyContent: "space-between", marginBottom: 20 }}>
-        <div className="row" style={{ gap: 10 }}>
+    <div className="chrome-shell">
+      <header className="row chrome-header">
+        <div className="row chrome-brand">
           <span style={{ fontSize: 20, fontWeight: 700, color: "var(--fly-accent)" }}>Flybase</span>
           <span className="muted">Platform</span>
         </div>
-        <nav className="row" style={{ gap: 8 }}>
+        <nav className="row chrome-nav">
           <TabLink to="/">Visualization</TabLink>
           <TabLink to="/processing">Processing</TabLink>
+          <TabLink to="/analysis">Analysis</TabLink>
         </nav>
       </header>
       <Outlet />

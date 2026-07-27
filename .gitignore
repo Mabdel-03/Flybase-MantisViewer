@@ -41,8 +41,9 @@ node_modules/
 apps/web/dist/
 apps/web/.vite/
 *.tsbuildinfo
-# Generated TS types (regenerated from schemas by scripts/gen_ts_types.sh)
-apps/web/src/lib/generated/
+# Browser test output (stable presentation captures live under docs/screenshots).
+apps/web/test-results/
+apps/web/playwright-report/
 
 # Pytest / coverage / tooling caches
 .pytest_cache/

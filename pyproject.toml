@@ -1,6 +1,6 @@
 # Flybase Platform — Python workspace.
 #
-# The four in-repo packages live under packages/ and apps/api. They are wired
+# The in-repo packages live under packages/ and apps/api. They are wired
 # together with an editable install (`pip install -e .[dev]`); each also ships
 # its own package metadata so it can be built/installed independently.
 [build-system]
@@ -40,7 +40,7 @@ processing = [
     "decoupler>=1.4",
     "scikit-misc>=0.2",
     "numpy>=1.24",
-    "pandas>=2.0",
+    "pandas>=2.0,<3",
     "scipy>=1.10",
 ]
 dev = [
@@ -52,10 +52,11 @@ dev = [
 
 [project.scripts]
 flybase-pipeline = "flybase_pipeline_sdk.cli:main"
+flybase-analysis = "flybase_analysis_sdk.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["packages/flybase_shared", "packages/flybase_pipeline_sdk", "packages/flybase_hpc", "packages/flybase_viewer", "apps/api"]
-include = ["flybase_shared*", "flybase_pipeline_sdk*", "flybase_hpc*", "flybase_viewer*", "flybase_api*"]
+where = ["packages/flybase_shared", "packages/flybase_pipeline_sdk", "packages/flybase_analysis_sdk", "packages/flybase_hpc", "packages/flybase_viewer", "apps/api"]
+include = ["flybase_shared*", "flybase_pipeline_sdk*", "flybase_analysis_sdk*", "flybase_hpc*", "flybase_viewer*", "flybase_api*"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "apps/api", "tests"]

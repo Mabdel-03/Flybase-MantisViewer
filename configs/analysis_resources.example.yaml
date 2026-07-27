@@ -1,0 +1,46 @@
+# Copy to an administrator-owned path, replace every placeholder, and register
+# with scripts/register_analysis_resources.py. Compute jobs never download data.
+resources:
+  - name: Human CollecTRI TF network
+    kind: tf_network
+    organism: human
+    gene_id_namespace: symbol
+    version: "collectri-2026-01"
+    local_path: /admin/resources/collectri_human.tsv
+    expected_sha256: REPLACE_WITH_SHA256
+
+  - name: Drosophila orthology-translated TF network
+    kind: tf_network
+    organism: drosophila
+    gene_id_namespace: fbgn
+    version: "collectri-orthology-2026-01"
+    local_path: /admin/resources/collectri_drosophila_orthology.tsv
+    expected_sha256: REPLACE_WITH_SHA256
+    metadata:
+      derivation: orthology-translated
+      label: "Exploratory: translated from human CollecTRI"
+
+  - name: Human hg38 cisTarget
+    kind: cistarget
+    organism: human
+    gene_id_namespace: symbol
+    version: "hg38-mc-v10"
+    local_path: /admin/resources/hg38-cistarget-manifest.json
+    expected_sha256: REPLACE_WITH_SHA256
+
+  - name: Drosophila dm6 FlyBase cisTarget
+    kind: cistarget
+    organism: drosophila
+    gene_id_namespace: fbgn
+    version: "dm6-flybase-r6.02-mc-v10"
+    local_path: /admin/resources/dm6-cistarget-manifest.json
+    expected_sha256: REPLACE_WITH_SHA256
+
+# A cisTarget manifest is JSON with this shape. Every referenced file is checked
+# at registration and its computed checksum is stored in the database.
+# {
+#   "ranking_files": ["/admin/resources/database.genes_vs_motifs.rankings.feather"],
+#   "tf_list": "/admin/resources/allTFs.txt",
+#   "motif_annotation": "/admin/resources/motifs.tbl",
+#   "checksums": {"/admin/resources/allTFs.txt": "optional-expected-sha256"}
+# }

@@ -1,5 +1,13 @@
 {
   "$defs": {
+    "ApprovalPolicy": {
+      "enum": [
+        "automatic",
+        "pause"
+      ],
+      "title": "ApprovalPolicy",
+      "type": "string"
+    },
     "Assay": {
       "enum": [
         "single_cell_rna",
@@ -18,6 +26,54 @@
       "title": "CheckpointMode",
       "type": "string"
     },
+    "ComputeEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_count": {
+          "default": 0,
+          "title": "Candidate Count",
+          "type": "integer"
+        },
+        "cpu_hours": {
+          "default": 0.0,
+          "title": "Cpu Hours",
+          "type": "number"
+        },
+        "gpu_hours": {
+          "default": 0.0,
+          "title": "Gpu Hours",
+          "type": "number"
+        },
+        "task_count": {
+          "default": 0,
+          "title": "Task Count",
+          "type": "integer"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Warning"
+        }
+      },
+      "title": "ComputeEstimate",
+      "type": "object"
+    },
+    "ExperienceMode": {
+      "enum": [
+        "automatic",
+        "guided",
+        "manual"
+      ],
+      "title": "ExperienceMode",
+      "type": "string"
+    },
     "Organism": {
       "enum": [
         "human",
@@ -28,6 +84,31 @@
       ],
       "title": "Organism",
       "type": "string"
+    },
+    "ParameterChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "sweep"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "items": {},
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "title": "ParameterChoice",
+      "type": "object"
     },
     "PlanDecision": {
       "additionalProperties": false,
@@ -135,6 +216,73 @@
       "title": "PlanStatus",
       "type": "string"
     },
+    "ProcessingSection": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_policy": {
+          "$ref": "#/$defs/ApprovalPolicy",
+          "default": "automatic"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "estimated_candidates": {
+          "default": 1,
+          "title": "Estimated Candidates",
+          "type": "integer"
+        },
+        "expected_diagnostics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Diagnostics",
+          "type": "array"
+        },
+        "method_id": {
+          "title": "Method Id",
+          "type": "string"
+        },
+        "module_id": {
+          "title": "Module Id",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ParameterChoice"
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "section_id": {
+          "title": "Section Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "section_id",
+        "module_id",
+        "title",
+        "method_id"
+      ],
+      "title": "ProcessingSection",
+      "type": "object"
+    },
     "StageResources": {
       "additionalProperties": false,
       "properties": {
@@ -176,6 +324,14 @@
     "assay": {
       "$ref": "#/$defs/Assay"
     },
+    "catalog_version": {
+      "default": "processing_catalog_v1",
+      "title": "Catalog Version",
+      "type": "string"
+    },
+    "compute_estimate": {
+      "$ref": "#/$defs/ComputeEstimate"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -191,6 +347,23 @@
       },
       "title": "Decisions",
       "type": "array"
+    },
+    "experience_mode": {
+      "$ref": "#/$defs/ExperienceMode",
+      "default": "automatic"
+    },
+    "finalized_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finalized At"
     },
     "organism": {
       "$ref": "#/$defs/Organism"
@@ -224,6 +397,18 @@
       "default": null,
       "title": "Reference Id"
     },
+    "revision": {
+      "default": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/ProcessingSection"
+      },
+      "title": "Sections",
+      "type": "array"
+    },
     "stages": {
       "items": {
         "$ref": "#/$defs/PlanStage"
@@ -234,6 +419,19 @@
     "status": {
       "$ref": "#/$defs/PlanStatus",
       "default": "draft"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
     }
   },
   "required": [

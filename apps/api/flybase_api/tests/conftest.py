@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -22,8 +23,12 @@ def _env(tmp_path_factory):
     os.environ["FLYBASE_VIEWER_LAUNCH"] = "dryrun"
     # Run processing jobs synchronously in tests (background thread otherwise).
     os.environ["FLYBASE_JOBS_SYNC"] = "1"
+    os.environ["FLYBASE_ANALYSIS_SYNC"] = "1"
+    os.environ["FLYBASE_ANALYSIS_EXECUTION"] = "local"
+    os.environ["FLYBASE_ANALYSIS_PYTHON"] = sys.executable
     # Clear any cached engine/settings bound to a different URL.
     from flybase_api.db import get_engine
+
     get_engine.cache_clear()
     yield
 
@@ -46,8 +51,11 @@ def client(_env):
         refs = load_yaml_path(REPO / "configs" / "references.example.yaml").get("references", [])
         for r in refs:
             if not s.get(ReferenceGenome, r["reference_id"]):
-                s.add(ReferenceGenome(**{k: v for k, v in r.items()
-                                          if k in ReferenceGenome.model_fields}))
+                s.add(
+                    ReferenceGenome(
+                        **{k: v for k, v in r.items() if k in ReferenceGenome.model_fields}
+                    )
+                )
         s.commit()
     return TestClient(create_app())
 
@@ -63,11 +71,17 @@ def counts_upload(tmp_path):
     n_obs, n_vars = 60, 30
     with h5py.File(d / "input.h5ad", "w") as f:
         f.attrs["encoding-type"] = "anndata"
-        f.create_dataset("X", data=np.random.default_rng(0).random((n_obs, n_vars), dtype="float32"))
-        obs = f.create_group("obs"); obs.attrs["encoding-type"] = "dataframe"
+        f.create_dataset(
+            "X", data=np.random.default_rng(0).random((n_obs, n_vars), dtype="float32")
+        )
+        obs = f.create_group("obs")
+        obs.attrs["encoding-type"] = "dataframe"
         obs.create_dataset("_index", data=np.array([f"c{i}".encode() for i in range(n_obs)]))
-        var = f.create_group("var"); var.attrs["encoding-type"] = "dataframe"
+        var = f.create_group("var")
+        var.attrs["encoding-type"] = "dataframe"
         var.create_dataset("_index", data=np.array([f"g{i}".encode() for i in range(n_vars)]))
-        f.create_group("layers").create_dataset("counts", data=np.ones((n_obs, n_vars), dtype="float32"))
+        f.create_group("layers").create_dataset(
+            "counts", data=np.ones((n_obs, n_vars), dtype="float32")
+        )
     (d / "markers.tsv").write_text("cell_type\tgene\nNeuron\tg0\nGlia\tg1\n", encoding="utf-8")
     return d

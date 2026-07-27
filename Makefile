@@ -11,7 +11,8 @@ help:
 
 install:  # editable-install all packages into the API env
 	$(PY) -m pip install -e packages/flybase_shared -e packages/flybase_pipeline_sdk \
-	  -e packages/flybase_hpc -e packages/flybase_viewer -e apps/api --no-deps
+	  -e packages/flybase_analysis_sdk -e packages/flybase_hpc -e packages/flybase_viewer \
+	  -e apps/api --no-deps
 
 test:  # run the full pytest suite
 	$(PY) -m pytest -q

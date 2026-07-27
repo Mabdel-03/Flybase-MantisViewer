@@ -29,9 +29,26 @@ _RSCRIPT = Path(__file__).resolve().parent / "r" / "doublet_removal.R"
 
 @register_stage("doublet_detection")
 def doublet_detection(adata: Any, cfg: StageConfig) -> Any:
-    method = cfg.doublets.get("method", "scDblFinder")
-    if method != "scDblFinder":
-        raise NotImplementedError(f"doublet method {method!r} not implemented (only scDblFinder)")
+    method = cfg.params.get("doublet_method", cfg.doublets.get("method", "scDblFinder"))
+    if str(method).lower() == "scrublet":
+        import scanpy as sc
+
+        expected = cfg.params.get("expected_doublet_rate", "auto")
+        kwargs = {} if expected == "auto" else {"expected_doublet_rate": float(expected)}
+        sc.pp.scrublet(adata, **kwargs)
+        score_key = "doublet_score" if "doublet_score" in adata.obs else "scrublet_score"
+        if score_key in adata.obs:
+            adata.obs["doublet_score"] = adata.obs[score_key].to_numpy()
+        if "predicted_doublet" in adata.obs:
+            adata.obs["doublet_call"] = adata.obs["predicted_doublet"].map({True: "doublet", False: "singlet"})
+        else:
+            adata.obs["doublet_call"] = "singlet"
+        adata.obs["doublet_method"] = "Scrublet"
+        n_dbl = int((adata.obs["doublet_call"] == "doublet").sum())
+        print(f"[doublets] Scrublet: {n_dbl}/{adata.n_obs} flagged")
+        return adata
+    if str(method).lower() != "scdblfinder":
+        raise NotImplementedError(f"doublet method {method!r} not implemented")
 
     r_bin = os.environ.get("FLYBASE_RSCRIPT_BIN", "Rscript")
     if not _RSCRIPT.exists():
@@ -46,6 +63,8 @@ def doublet_detection(adata: Any, cfg: StageConfig) -> Any:
         adata.write_h5ad(in_h5ad)
         cmd = [r_bin, str(_RSCRIPT), "--input", str(in_h5ad), "--output", str(out_json),
                "--seed", str(cfg.doublets.get("seed", 123))]
+        if cfg.params.get("expected_doublet_rate") not in (None, "auto"):
+            cmd += ["--expected-doublet-rate", str(cfg.params["expected_doublet_rate"])]
         subprocess.run(cmd, check=True)
         result = json.loads(out_json.read_text())
 

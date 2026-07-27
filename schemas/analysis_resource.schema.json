@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "GeneIdNamespace": {
+      "enum": [
+        "symbol",
+        "ensembl",
+        "fbgn",
+        "entrez",
+        "mixed",
+        "unknown"
+      ],
+      "title": "GeneIdNamespace",
+      "type": "string"
+    },
+    "Organism": {
+      "enum": [
+        "human",
+        "mouse",
+        "drosophila",
+        "other",
+        "unknown"
+      ],
+      "title": "Organism",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_resource_id": {
+      "title": "Analysis Resource Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "gene_id_namespace": {
+      "$ref": "#/$defs/GeneIdNamespace",
+      "default": "unknown"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "organism": {
+      "$ref": "#/$defs/Organism"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sha256"
+    },
+    "status": {
+      "default": "available",
+      "title": "Status",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "analysis_resource_id",
+    "name",
+    "kind",
+    "organism",
+    "version",
+    "path",
+    "created_at"
+  ],
+  "title": "AnalysisResource",
+  "type": "object"
+}

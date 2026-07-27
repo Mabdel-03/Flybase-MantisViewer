@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "EventLevel": {
+      "enum": [
+        "info",
+        "warning",
+        "error"
+      ],
+      "title": "EventLevel",
+      "type": "string"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_event_id": {
+      "title": "Analysis Event Id",
+      "type": "string"
+    },
+    "analysis_run_id": {
+      "title": "Analysis Run Id",
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/EventLevel",
+      "default": "info"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stage"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    }
+  },
+  "required": [
+    "analysis_event_id",
+    "analysis_run_id",
+    "timestamp",
+    "message"
+  ],
+  "title": "AnalysisEvent",
+  "type": "object"
+}

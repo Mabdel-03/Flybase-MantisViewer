@@ -14,7 +14,9 @@ from .base import StageConfig, register_stage
 
 @register_stage("batch_integration")
 def batch_integration(adata: Any, cfg: StageConfig) -> Any:
-    batch_key = cfg.integration.get("batch_key") or cfg.params.get("batch_key")
+    batch_key = cfg.params.get("batch_key") or cfg.integration.get("batch_key")
+    if batch_key == "none":
+        batch_key = None
     adata.uns.setdefault("flybase_processing", {})
 
     if not batch_key or batch_key not in adata.obs:
@@ -35,7 +37,7 @@ def batch_integration(adata: Any, cfg: StageConfig) -> Any:
     import harmonypy as hm
     import numpy as np
 
-    theta = cfg.integration.get("harmony_theta", 2.0)
+    theta = cfg.params.get("harmony_theta", cfg.integration.get("harmony_theta", 2.0))
     n_pcs = adata.obsm["X_pca"].shape[1] if "X_pca" in adata.obsm else None
     try:
         ho = hm.run_harmony(adata.obsm["X_pca"], adata.obs, [batch_key], theta=theta)

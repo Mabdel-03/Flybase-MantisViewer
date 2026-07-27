@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from flybase_shared.enums import Assay, GeneIdNamespace, InputKind, Organism
+from flybase_shared.enums import Assay, ExperienceMode, GeneIdNamespace, InputKind, Organism
 
 
 class _Model(BaseModel):
@@ -94,6 +94,7 @@ class GeneMappingReport(_Model):
 # ---------------------------------------------------------------------------
 class ProcessingOptions(_Model):
     preset_id: str = "custom"
+    experience_mode: ExperienceMode = ExperienceMode.AUTOMATIC
     organism: Organism | None = None
     assay: Assay | None = None
     reference_id: str | None = None

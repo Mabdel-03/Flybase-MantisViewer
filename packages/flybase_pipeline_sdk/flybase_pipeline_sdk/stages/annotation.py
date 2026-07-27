@@ -76,7 +76,8 @@ def marker_annotation(adata: Any, cfg: StageConfig) -> Any:
     cluster_key = cfg.params.get("annotation_cluster_key") or cfg.clustering.get(
         "annotation_cluster_key", "leiden_res0_5"
     )
-    method = ann.get("method", "ora")
+    method = cfg.params.get("annotation_method", ann.get("method", "ora"))
+    confidence_threshold = float(cfg.params.get("confidence_threshold", _LOW_CONF_MARGIN))
 
     if not marker_file or cluster_key not in adata.obs:
         adata.obs["cell_type"] = "Unknown"
@@ -110,7 +111,7 @@ def marker_annotation(adata: Any, cfg: StageConfig) -> Any:
         spread = top_score - float(ordered.iloc[-1])
         conf = (top_score - second) / spread if spread > 0 else 0.0
         confidences[str(cluster)] = round(conf, 4)
-        if top_score <= 0 or conf < _LOW_CONF_MARGIN:
+        if top_score <= 0 or conf < confidence_threshold:
             labels[str(cluster)] = f"Low-confidence {top_type}"
         else:
             labels[str(cluster)] = str(top_type)
@@ -126,7 +127,7 @@ def marker_annotation(adata: Any, cfg: StageConfig) -> Any:
     adata.uns["flybase_annotation"] = {
         "ran": True, "method": scorer, "cluster_key": cluster_key,
         "n_types_in_panel": int(net_df["source"].nunique()),
-        "n_markers_mapped": int(len(net_df)),
+        "n_markers_mapped": int(len(net_df)), "confidence_threshold": confidence_threshold,
         "cluster_label_table": {
             "cluster": list(labels),
             "cell_type": list(labels.values()),

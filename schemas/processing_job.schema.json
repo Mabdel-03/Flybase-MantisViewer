@@ -47,10 +47,34 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "properties": {
+    "awaiting_decision_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Awaiting Decision Id"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
       "type": "string"
+    },
+    "current_section_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Section Id"
     },
     "current_stage": {
       "anyOf": [
@@ -63,6 +87,11 @@
       ],
       "default": null,
       "title": "Current Stage"
+    },
+    "execution_backend": {
+      "default": "local",
+      "title": "Execution Backend",
+      "type": "string"
     },
     "failure_summary": {
       "anyOf": [
@@ -100,6 +129,18 @@
     "project_id": {
       "title": "Project Id",
       "type": "string"
+    },
+    "result_dataset_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Dataset Id"
     },
     "slurm_jobs": {
       "items": {

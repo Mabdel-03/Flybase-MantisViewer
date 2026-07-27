@@ -19,6 +19,18 @@ the atlas it serves is produced by the sibling `0 - Data Prep` stage.
 > (species presets, references, Slurm profiles), and `schemas/`. Developer
 > commands: see the [`Makefile`](Makefile).
 
+> **Modular processing implemented.** New runs can be automatic, guided, or
+> manual; every mode is backed by the same versioned module catalog, resumable
+> section checkpoints, bounded parameter sweeps, and preserved diagnostic
+> artifacts. Architecture, external-tool setup, APIs, and the ten-screen gallery
+> are documented in [`docs/processing.md`](docs/processing.md).
+
+> **Analysis workspace implemented.** Registered processed datasets can now be
+> analyzed from the browser with donor-level differential expression, cell-type
+> composition, transcription-factor activity, and regulon workflows. The UI,
+> typed run contract, resource setup, Slurm execution model, API, and screenshots
+> are documented in [`docs/analysis.md`](docs/analysis.md).
+
 > **Two views in one viewer.** The default deployment wraps stock CELLxGENE in a
 > dark theme *and* a bespoke **fast WebGL explorer** for instant metadata
 > recolor/subset on 566k cells. Gene coloring, t-SNE/PCA-UMAP, and differential
@@ -53,6 +65,8 @@ the atlas it serves is produced by the sibling `0 - Data Prep` stage.
 | [`Serving/`](Serving/) | the full serving stack — env setup, data prep, launchers, the dark-UI proxy, the WebGL explorer, smoke test, and the public-tunnel runbook. **Start at [`Serving/README.md`](Serving/README.md).** |
 | `serve/` | prepped, serve-ready `.h5ad` copies + the fast-explorer sidecar (**gitignored** — large binaries, not on GitHub). One subdir per variant. |
 | [`docs/index.html`](docs/index.html) | a static GitHub Pages landing page that *links* to the public viewer URL (it cannot host the backend). |
+| [`docs/analysis.md`](docs/analysis.md) | analysis architecture, data contract, Engaging setup, resources, API, testing, and screenshot gallery. |
+| `packages/flybase_analysis_sdk/` | plugin registry, typed specifications, preflight/model compiler, four analysis workers, result normalization, and reusable caches. |
 | [`spec.md`](spec.md) | the **data contract** — exactly what object is served and the invariants the viewer relies on. |
 | `config/paths.sh` | shared config (env paths, ports, dataset, UI options) — lives at the **umbrella repo root**, one level up; override locally in `config/paths.local.sh`. |
 

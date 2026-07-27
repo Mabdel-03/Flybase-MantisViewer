@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_cache_id": {
+      "title": "Analysis Cache Id",
+      "type": "string"
+    },
+    "cache_key": {
+      "title": "Cache Key",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "manifest": {
+      "additionalProperties": true,
+      "title": "Manifest",
+      "type": "object"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source_analysis_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Analysis Run Id"
+    }
+  },
+  "required": [
+    "analysis_cache_id",
+    "dataset_id",
+    "project_id",
+    "kind",
+    "cache_key",
+    "path",
+    "created_at"
+  ],
+  "title": "AnalysisCache",
+  "type": "object"
+}

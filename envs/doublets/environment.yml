@@ -1,0 +1,7 @@
+name: flybase-doublets
+channels: [conda-forge, bioconda]
+dependencies:
+  - r-base=4.3
+  - bioconductor-scdblfinder
+  - bioconductor-zellkonverter
+  - r-jsonlite

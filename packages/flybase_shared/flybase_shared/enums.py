@@ -109,3 +109,21 @@ class CheckpointMode(StrEnum):
     AUTO = "auto"
     AUTO_WITH_REVIEW = "auto_with_review"
     MANUAL = "manual"
+
+
+class ExperienceMode(StrEnum):
+    AUTOMATIC = "automatic"
+    GUIDED = "guided"
+    MANUAL = "manual"
+
+
+class ApprovalPolicy(StrEnum):
+    AUTOMATIC = "automatic"
+    PAUSE = "pause"
+
+
+class SelectionSource(StrEnum):
+    USER = "user"
+    RULES = "rules"
+    AGENT = "agent"
+    CATALOG_DEFAULT = "catalog_default"

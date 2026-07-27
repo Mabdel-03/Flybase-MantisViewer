@@ -22,11 +22,13 @@ def neighbors_clustering_umap(adata: Any, cfg: StageConfig) -> Any:
 
     clust = cfg.clustering
     use_rep = "X_harmony" if "X_harmony" in adata.obsm else "X_pca"
-    n_neighbors = int(clust.get("n_neighbors", 15))
-    metric = clust.get("neighbor_metric", "cosine")
+    n_neighbors = int(cfg.params.get("n_neighbors", clust.get("n_neighbors", 15)))
+    metric = cfg.params.get("neighbor_metric", clust.get("neighbor_metric", "cosine"))
     sc.pp.neighbors(adata, use_rep=use_rep, n_neighbors=n_neighbors, metric=metric)
 
-    resolutions = clust.get("leiden_resolutions", [0.2, 0.5, 1.0])
+    resolutions = cfg.params.get("leiden_resolutions", clust.get("leiden_resolutions", [0.2, 0.5, 1.0]))
+    if isinstance(resolutions, str):
+        resolutions = [float(value) for value in resolutions.split(",")]
     for res in resolutions:
         key = _res_key(res)
         # igraph flavor is the modern, deterministic Leiden backend.
@@ -35,7 +37,7 @@ def neighbors_clustering_umap(adata: Any, cfg: StageConfig) -> Any:
         except (TypeError, ValueError):
             sc.tl.leiden(adata, resolution=res, key_added=key)  # older scanpy fallback
 
-    sc.tl.umap(adata, min_dist=clust.get("umap_min_dist", 0.15))
+    sc.tl.umap(adata, min_dist=float(cfg.params.get("umap_min_dist", clust.get("umap_min_dist", 0.15))))
 
     adata.uns.setdefault("flybase_processing", {})
     adata.uns["flybase_processing"]["clustering"] = {

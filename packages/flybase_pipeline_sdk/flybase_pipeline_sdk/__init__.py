@@ -10,7 +10,7 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-from . import manifests, markers, models, planning, presets, references, validate  # noqa: F401
+from . import catalog, external, manifests, markers, models, planning, presets, references, selectors, validate  # noqa: F401
 from .ann_data_contracts import validate_analysis_h5ad, validate_viewer_h5ad  # noqa: F401
 from .intake import inspect_upload  # noqa: F401
 from .markers import load_marker_net, validate_marker_file  # noqa: F401

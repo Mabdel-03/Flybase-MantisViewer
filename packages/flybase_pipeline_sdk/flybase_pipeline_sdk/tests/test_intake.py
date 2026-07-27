@@ -30,12 +30,12 @@ def test_processed_h5ad_detected(processed_h5ad):
     assert any("processing skipped" in w for w in r.warnings)
 
 
-def test_fastq_bundle_detected_and_flagged_dryrun(fastq_bundle):
+def test_fastq_bundle_detected_and_flags_capability_preflight(fastq_bundle):
     r = inspect_upload(fastq_bundle)
     assert r.input_kind == "fastq_bundle"
     assert r.needs_cellranger is True
     assert "reference_id" in r.requires_user_fields
-    assert any("dry-run only" in w for w in r.warnings)   # binaries absent
+    assert any("availability" in w for w in r.warnings)
     assert any("sample sheet" in w for w in r.warnings)   # no sheet in bundle
     r1 = [f for f in r.detected_files if f.kind_guess == "fastq_r1"]
     r2 = [f for f in r.detected_files if f.kind_guess == "fastq_r2"]
@@ -55,3 +55,13 @@ def test_missing_dir_errors(tmp_path):
     r = inspect_upload(tmp_path / "nope")
     assert not r.ok
     assert any("not found" in e for e in r.errors)
+
+
+def test_unsupported_fastq_library_is_rejected(tmp_path):
+    upload = tmp_path / "multiome_upload"
+    upload.mkdir()
+    (upload / "sample_ATAC_S1_L001_R1_001.fastq.gz").write_bytes(b"fake")
+    (upload / "sample_ATAC_S1_L001_R2_001.fastq.gz").write_bytes(b"fake")
+    report = inspect_upload(upload)
+    assert not report.ok
+    assert any("GEX single-cell/snRNA" in error for error in report.errors)

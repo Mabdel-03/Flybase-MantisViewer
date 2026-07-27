@@ -8,6 +8,7 @@ h5ad_counts vs h5ad_processed by the presence of a 2-D embedding in ``obsm``
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from flybase_shared.enums import InputKind
@@ -155,8 +156,19 @@ def inspect_upload(upload_dir: str | Path) -> UploadInspection:
         if not any(f.kind_guess == "sample_sheet" for f in report.detected_files):
             report.warnings.append("no sample sheet detected; sample↔FASTQ mapping must be provided")
         report.warnings.append(
-            "Cell Ranger and CellBender are not installed on this deployment; the FASTQ path is dry-run only"
+            "External-tool availability and versions will be checked before this FASTQ plan is created"
         )
+        unsupported_tokens = {"vdj", "atac", "multiome", "arc", "flex", "fixed_rna"}
+        input_labels = " ".join(file.relative_path.lower() for file in report.detected_files)
+        label_tokens = set(re.split(r"[^a-z0-9]+", input_labels.replace("_", " ")))
+        detected_unsupported = sorted(token for token in unsupported_tokens if token in label_tokens)
+        if {"fixed", "rna"} <= label_tokens:
+            detected_unsupported.append("fixed_rna")
+        if detected_unsupported:
+            report.errors.append(
+                "this processing release supports GEX single-cell/snRNA FASTQs only; "
+                f"unsupported library indicator(s): {', '.join(detected_unsupported)}"
+            )
     elif cr_h5:
         report.input_kind = InputKind.CELLRANGER_H5
         report.needs_cellranger = False

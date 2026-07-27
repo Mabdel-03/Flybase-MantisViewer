@@ -15,6 +15,35 @@ import sys
 from pathlib import Path
 
 
+def _read_10x_input(input_path: Path):
+    """Read one or more selected 10x-compatible H5 matrices."""
+    import anndata as ad
+    import scanpy as sc
+
+    if input_path.is_dir():
+        preferred = list(input_path.rglob("corrected.h5"))
+        preferred = preferred or list(input_path.rglob("*_filtered.h5"))
+        preferred = preferred or list(input_path.rglob("filtered_feature_bc_matrix.h5"))
+        preferred = preferred or list(input_path.rglob("raw_feature_bc_matrix.h5"))
+        if not preferred:
+            raise FileNotFoundError(f"no supported 10x H5 matrices under {input_path}")
+        matrices = []
+        keys = []
+        for matrix_path in sorted(preferred):
+            item = sc.read_10x_h5(matrix_path)
+            item.var_names_make_unique(); item.obs_names_make_unique()
+            sample_id = matrix_path.parent.parent.name or matrix_path.stem
+            item.obs["sample_id"] = sample_id
+            matrices.append(item); keys.append(sample_id)
+        return matrices[0] if len(matrices) == 1 else ad.concat(
+            matrices, join="outer", merge="same", label="sample_id", keys=keys,
+            index_unique="-"
+        )
+    adata = sc.read_10x_h5(input_path)
+    adata.var_names_make_unique(); adata.obs_names_make_unique()
+    return adata
+
+
 def _cmd_validate(argv: list[str]) -> int:
     from .validate import main as validate_main
 
@@ -143,11 +172,116 @@ def _cmd_run_plan(argv: list[str]) -> int:
     return 0 if (ar.ok and vr.ok) else 3
 
 
+def _cmd_run_section(argv: list[str]) -> int:
+    """Execute one catalog section against an immutable AnnData checkpoint."""
+    import anndata as ad
+
+    from .catalog import MODULE_BY_ID
+    from .diagnostics import generate_section_diagnostics
+    from .presets import resolve_preset
+    from .stages import STAGE_REGISTRY, StageConfig
+
+    p = argparse.ArgumentParser(prog="flybase-pipeline run-section")
+    p.add_argument("--section", required=True)
+    p.add_argument("--method", required=True)
+    p.add_argument("--preset", required=True)
+    p.add_argument("--input", required=True)
+    p.add_argument("--output", required=True)
+    p.add_argument("--artifacts-dir", required=True)
+    p.add_argument("--params-json", default="{}")
+    p.add_argument("--config-root", default=None)
+    args = p.parse_args(argv)
+
+    module = MODULE_BY_ID.get(args.section)
+    if not module:
+        p.error(f"unknown section {args.section}")
+    method = next((m for m in module.methods if m.method_id == args.method), None)
+    if not method:
+        p.error(f"unknown method {args.method} for {args.section}")
+    params = json.loads(args.params_json)
+    if args.section == "doublet_detection":
+        params["doublet_method"] = args.method
+    if args.section == "annotation":
+        params["annotation_method"] = args.method
+    preset = resolve_preset(args.preset, root=args.config_root)
+    adata = ad.read_h5ad(args.input)
+    n_before = int(adata.n_obs)
+    for stage_name in method.stage_names:
+        if stage_name not in STAGE_REGISTRY:
+            # External/plumbing stages are executed or finalized by the API
+            # orchestrator. They remain represented in the persisted task DAG.
+            continue
+        print(f"[{stage_name}] starting")
+        adata = STAGE_REGISTRY[stage_name](
+            adata,
+            StageConfig(stage=stage_name, preset=preset, params=params,
+                        artifacts_dir=args.artifacts_dir),
+        )
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    adata.write_h5ad(output)
+    artifacts, metrics = generate_section_diagnostics(
+        args.section, adata, args.artifacts_dir, n_before=n_before
+    )
+    result = {"output_h5ad": str(output), "artifacts": artifacts, "metrics": metrics}
+    result_path = Path(args.artifacts_dir) / "section_result.json"
+    result_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(json.dumps(result))
+    return 0
+
+
+def _cmd_convert_10x(argv: list[str]) -> int:
+    from .diagnostics import generate_section_diagnostics
+
+    p = argparse.ArgumentParser(prog="flybase-pipeline convert-10x")
+    p.add_argument("--input", required=True)
+    p.add_argument("--output", required=True)
+    p.add_argument("--artifacts-dir", required=True)
+    args = p.parse_args(argv)
+    input_path = Path(args.input)
+    adata = _read_10x_input(input_path)
+    adata.layers["counts"] = adata.X.copy()
+    adata.uns["flybase_intake"] = {"source": str(input_path.resolve()), "input_kind": "10x_h5"}
+    output = Path(args.output); output.parent.mkdir(parents=True, exist_ok=True)
+    adata.write_h5ad(output)
+    artifacts, metrics = generate_section_diagnostics("conversion", adata, args.artifacts_dir)
+    result = {"output_h5ad": str(output), "artifacts": artifacts, "metrics": metrics}
+    (Path(args.artifacts_dir) / "section_result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(json.dumps(result))
+    return 0
+
+
+def _cmd_diagnose_10x(argv: list[str]) -> int:
+    """Generate section diagnostics directly from 10x-compatible matrices."""
+    from .diagnostics import generate_section_diagnostics
+
+    p = argparse.ArgumentParser(prog="flybase-pipeline diagnose-10x")
+    p.add_argument("--section", choices=["quantification", "ambient_rna"], required=True)
+    p.add_argument("--input", required=True)
+    p.add_argument("--before", default=None)
+    p.add_argument("--artifacts-dir", required=True)
+    args = p.parse_args(argv)
+    adata = _read_10x_input(Path(args.input))
+    before = _read_10x_input(Path(args.before)) if args.before else None
+    artifacts, metrics = generate_section_diagnostics(
+        args.section, adata, args.artifacts_dir, before_adata=before
+    )
+    result = {"artifacts": artifacts, "metrics": metrics}
+    (Path(args.artifacts_dir) / "section_result.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(result))
+    return 0
+
+
 _COMMANDS = {
     "validate": _cmd_validate,
     "inspect-upload": _cmd_inspect_upload,
     "validate-markers": _cmd_validate_markers,
     "run-plan": _cmd_run_plan,
+    "run-section": _cmd_run_section,
+    "convert-10x": _cmd_convert_10x,
+    "diagnose-10x": _cmd_diagnose_10x,
 }
 
 

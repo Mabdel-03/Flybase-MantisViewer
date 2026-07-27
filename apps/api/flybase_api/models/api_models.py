@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from flybase_shared.enums import ExperienceMode, SelectionSource
+from flybase_shared.schemas import ProcessingSection
+
 
 class CreateUploadRequest(BaseModel):
     # local_path_dev: register an existing server-side path (files already on the
@@ -32,7 +35,19 @@ class CreatePlanRequest(BaseModel):
     reference_id: str | None = None
     marker_file_id: str | None = None
     preset_id: str = "custom"
+    experience_mode: ExperienceMode = ExperienceMode.AUTOMATIC
     options: dict = Field(default_factory=dict)
+
+
+class UpdatePlanRequest(BaseModel):
+    revision: int
+    sections: list[ProcessingSection]
+
+
+class ResolveProcessingDecisionRequest(BaseModel):
+    option_id: str | None = None
+    use_recommendation: bool = False
+    selection_source: SelectionSource = SelectionSource.USER
 
 
 class HealthResponse(BaseModel):

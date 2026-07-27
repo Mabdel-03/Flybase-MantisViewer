@@ -17,7 +17,9 @@ from .base import StageConfig, register_stage
 
 
 def _resolve_gene_roles(cfg: StageConfig) -> tuple[str | None, list[str], str | None]:
-    qc = cfg.qc
+    qc = {**cfg.qc, **{k: v for k, v in cfg.params.items() if k in {
+        "counts_low_pct", "counts_high_pct", "genes_low_pct", "mt_pct_threshold", "min_genes_floor"
+    }}}
     mito = qc.get("mito_prefix")
     ribo = qc.get("ribo_prefixes") or []
     hb = qc.get("hb_regex")
@@ -64,7 +66,9 @@ def qc_filter(adata: Any, cfg: StageConfig) -> Any:
     import numpy as np
 
     ensure_qc_metrics(adata, cfg)
-    qc = cfg.qc
+    qc = {**cfg.qc, **{k: v for k, v in cfg.params.items() if k in {
+        "counts_low_pct", "counts_high_pct", "genes_low_pct", "mt_pct_threshold", "min_genes_floor"
+    }}}
     n0 = adata.n_obs
     lc = np.percentile(adata.obs["log1p_total_counts"], qc.get("counts_low_pct", 2.0))
     hc = np.percentile(adata.obs["log1p_total_counts"], qc.get("counts_high_pct", 98.0))

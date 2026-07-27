@@ -36,6 +36,21 @@ def _open(adata_or_path: Any):
     return adata_or_path
 
 
+def validate_checkpoint(adata_or_path: Any) -> ContractReport:
+    """Validate the immutable, section-to-section AnnData checkpoint contract."""
+    r = ContractReport(kind="checkpoint")
+    a = _open(adata_or_path)
+    if a.n_obs <= 0 or a.n_vars <= 0:
+        r.fail("checkpoint must contain at least one cell and one feature")
+    if a.n_obs != len(set(a.obs_names)):
+        r.fail("obs_names are not unique")
+    if a.n_vars != len(set(a.var_names)):
+        r.fail("var_names are not unique")
+    if getattr(a.X, "shape", None) != (a.n_obs, a.n_vars):
+        r.fail("X shape does not match checkpoint dimensions")
+    return r
+
+
 def validate_analysis_h5ad(adata_or_path: Any) -> ContractReport:
     """Check the §11.1 analysis contract."""
     import numpy as np

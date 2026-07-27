@@ -17,8 +17,12 @@ from .base import StageConfig, register_stage
 def normalization_hvg_pca(adata: Any, cfg: StageConfig) -> Any:
     import scanpy as sc
 
-    norm = cfg.normalization
-    batch_key = cfg.integration.get("batch_key") or cfg.params.get("batch_key")
+    norm = {**cfg.normalization, **{k: v for k, v in cfg.params.items() if k in {
+        "target_sum", "hvg_flavor", "n_hvgs", "n_pcs", "scale"
+    }}}
+    if norm.get("target_sum") == "median":
+        norm["target_sum"] = None
+    batch_key = cfg.params.get("batch_key") or cfg.integration.get("batch_key")
 
     if "counts" not in adata.layers:
         adata.layers["counts"] = adata.X.copy()
@@ -37,7 +41,7 @@ def normalization_hvg_pca(adata: Any, cfg: StageConfig) -> Any:
             hvg_kwargs["batch_key"] = batch_key
     sc.pp.highly_variable_genes(adata, **hvg_kwargs)
 
-    n_pcs = int(cfg.params.get("n_pcs") or norm.get("n_pcs", 30))
+    n_pcs = int(norm.get("n_pcs", 30))
     # PCA on the HVG subset (kept in .var mask; scanpy uses use_highly_variable).
     if norm.get("scale", False):
         sc.pp.scale(adata, max_value=10)

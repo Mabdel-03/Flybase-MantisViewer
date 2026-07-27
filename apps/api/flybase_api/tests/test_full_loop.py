@@ -54,8 +54,10 @@ def test_full_loop(client, real_counts_upload, monkeypatch):
 
     # 6. dataset now in the registry
     datasets = client.get("/api/datasets").json()
-    assert len(datasets) == 1
-    ds = datasets[0]
+    created = [item for item in datasets
+               if item.get("source_processing_job_id") == job["processing_job_id"]]
+    assert len(created) == 1
+    ds = created[0]
     assert ds["organism"] == "drosophila"
     assert ds["n_obs"] == 337
     assert ds["source_processing_job_id"] == job["processing_job_id"]

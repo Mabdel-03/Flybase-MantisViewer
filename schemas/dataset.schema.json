@@ -45,6 +45,11 @@
       "default": null,
       "title": "Analysis H5Ad Artifact Id"
     },
+    "analysis_profile": {
+      "additionalProperties": true,
+      "title": "Analysis Profile",
+      "type": "object"
+    },
     "assay": {
       "$ref": "#/$defs/Assay"
     },

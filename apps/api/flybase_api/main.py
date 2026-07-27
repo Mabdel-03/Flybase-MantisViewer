@@ -19,10 +19,13 @@ from . import __version__
 from .config import load_settings
 from .db import init_db
 from .routers import (
+    analysis,
+    artifacts,
     datasets,
     health,
     markers,
     processing_jobs,
+    processing_catalog,
     processing_plans,
     references,
     uploads,
@@ -34,6 +37,10 @@ from .routers import (
 async def lifespan(app: FastAPI):
     # Ensure the schema exists for local/dev runs (prod uses Alembic explicitly).
     init_db()
+    from .services.analysis_service import start_monitor
+    start_monitor()
+    from .services.job_service import start_monitor as start_processing_monitor
+    start_processing_monitor()
     yield
 
 
@@ -41,10 +48,13 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Flybase Platform API", version=__version__, lifespan=lifespan)
 
     app.include_router(health.router)
+    app.include_router(analysis.router)
+    app.include_router(artifacts.router)
     app.include_router(references.router)
     app.include_router(markers.router)
     app.include_router(uploads.router)
     app.include_router(processing_plans.router)
+    app.include_router(processing_catalog.router)
     app.include_router(processing_jobs.router)
     app.include_router(datasets.router)
     app.include_router(viewer_sessions.router)
