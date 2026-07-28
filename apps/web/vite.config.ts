@@ -1,16 +1,23 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The built SPA is served by the FastAPI process (StaticFiles) on Engaging, so
-// there is one process behind one tunnel. In local dev, proxy /api and /viewer
-// to the API dev server.
+// In local dev, proxy platform API, viewer session endpoints, and live cellxgene
+// reverse-proxy paths (/cxg, /static, /flybase-ui) to the FastAPI server.
+const apiPort = process.env.FLYBASE_API_PORT || process.env.VITE_API_PORT || "8000";
+const apiTarget = process.env.VITE_API_TARGET || `http://127.0.0.1:${apiPort}`;
+
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "dist" },
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8000",
-      "/viewer": "http://127.0.0.1:8000",
+      "/api": apiTarget,
+      "/viewer": apiTarget,
+      "/cxg": apiTarget,
+      "/cxgapi": apiTarget,
+      "/static": apiTarget,
+      "/flybase-ui": apiTarget,
     },
   },
 });
+

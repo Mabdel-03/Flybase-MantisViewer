@@ -1,19 +1,21 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/apiClient";
 import type { ViewerSession } from "../lib/types";
+import { AssistantPanel } from "../components/AssistantPanel";
 
 /**
  * Full-screen, dedicated viewer page (`/view/:datasetId`).
  *
  * On mount it opens (or reuses) a viewer session for the dataset — which launches
  * a CELLxGENE process serving THAT dataset's data and makes it the active origin —
- * then polls until ready and embeds the live viewer (`/cxg`) full-viewport. Exit
+ * then polls until ready and embeds the live viewer (`/cxg/`) full-viewport. Exit
  * via the Back link returns to the dataset dashboard.
  */
 export function ViewerPage() {
   const { datasetId } = useParams<{ datasetId: string }>();
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const dataset = useQuery({
     queryKey: ["dataset", datasetId],
     queryFn: () => api.getDataset(datasetId!),
@@ -35,9 +37,7 @@ export function ViewerPage() {
     queryKey: ["viewer-session", sessionId],
     queryFn: () => api.getViewerSession(sessionId!),
     enabled: !!sessionId,
-    initialData: open.data as ViewerSession | undefined,
-    // poll until ready; re-poll keeps this dataset's viewer the active origin
-    refetchInterval: (q) => (q.state.data?.status === "ready" ? 8000 : 2500),
+    refetchInterval: (query) => (query.state.data?.status === "ready" ? 8000 : 2000),
   });
 
   const session = poll.data ?? open.data;
@@ -66,7 +66,12 @@ export function ViewerPage() {
             </span>
           )}
         </div>
-        <span className={`tag ${ready ? "ok" : "warn"}`}>{session?.status ?? "opening…"}</span>
+        <div className="row">
+          <button className="assistant-toggle" onClick={() => setAssistantOpen((value) => !value)}>
+            <span>✦</span> Assistant
+          </button>
+          <span className={`tag ${ready ? "ok" : "warn"}`}>{session?.status ?? "opening…"}</span>
+        </div>
       </div>
 
       <div style={{ flex: "1 1 auto", position: "relative" }}>
@@ -100,15 +105,16 @@ export function ViewerPage() {
           </Centered>
         )}
         {!open.error && !isDryRun && ready && (
-          // Live viewer served at ROOT (/cxg) so cellxgene's relative assets resolve;
+          // Live viewer served at ROOT (/cxg/) so cellxgene's relative assets resolve;
           // the platform reverse-proxies them to this dataset's active origin.
           <iframe
             title="viewer"
-            src="/cxg"
+            src="/cxg/"
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: "none" }}
           />
         )}
       </div>
+      <AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} datasetId={datasetId} />
     </div>
   );
 }

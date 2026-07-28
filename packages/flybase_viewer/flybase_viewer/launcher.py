@@ -16,10 +16,15 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from flybase_shared.paths import assert_space_free, data_root, paths_env
+
+
+def _is_windows() -> bool:
+    return sys.platform == "win32"
 
 
 @dataclass
@@ -95,8 +100,16 @@ def render_launch(
         # No WebGL sidecar for this dataset -> use native cellxgene (still themed);
         # the sleek proxy auto-falls-back, but disable the renderer explicitly.
         env["CXG_MINIMAL_RENDERER_ENABLED"] = "false"
-    # `single` mode = one dataset behind the sleek proxy (never `gateway`, §17.4).
-    command = ["bash", str(_run_cellxgene_sh()), "single", dataset_path]
+    # On Windows, run cellxgene directly (no bash/sh script available).
+    if _is_windows():
+        command = [
+            sys.executable, "-m", "flybase_viewer.win_launcher",
+            "--dataset", dataset_path,
+            "--public-port", str(public_port),
+            "--internal-port", str(internal_port),
+        ]
+    else:
+        command = ["bash", str(_run_cellxgene_sh()), "single", dataset_path]
     return LaunchSpec(
         dataset_path=dataset_path,
         session_id=session_id,
@@ -173,6 +186,9 @@ class LocalProcessViewerLauncher(ViewerLauncher):
             return
         try:
             pid = int(job_id[len("pid-"):])
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
-        except (ProcessLookupError, ValueError, PermissionError):
+            if _is_windows():
+                os.kill(pid, signal.SIGTERM)
+            else:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+        except (ProcessLookupError, ValueError, PermissionError, AttributeError):
             return

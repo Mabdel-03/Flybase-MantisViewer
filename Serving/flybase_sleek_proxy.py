@@ -290,7 +290,11 @@ class SleekProxyHandler(BaseHTTPRequestHandler):
             "subsetFields": self.server.subset_fields,
             "geneStainEnabled": self.server.gene_stain_enabled,
             "advancedDrawerEnabled": self.server.advanced_drawer_enabled,
-            "minimalRendererEnabled": self.server.minimal_renderer_enabled,
+            "minimalRendererEnabled": (
+                self.server.minimal_renderer_enabled
+                and self.server.minimal_data_dir is not None
+                and self.server.minimal_data_dir.exists()
+            ),
             "minimalDataBase": "/flybase-ui/data/",
             "minimalDefaultEmbedding": self.server.minimal_default_embedding,
         }

@@ -81,6 +81,7 @@
   let renderPositions = null;
   let renderColors = null;
   let renderScheduled = false;
+  let lastHoverAt = 0;
   let nativeLayoutAttempts = 0;
   let portalObserver = null;
   let dragging = false;
@@ -439,6 +440,116 @@
 
   function formatCount(value) {
     return new Intl.NumberFormat("en-US").format(value);
+  }
+
+  function emitMapContext() {
+    if (!window.parent || window.parent === window) return;
+    const filters = {};
+    appliedFilters.forEach((filter, field) => {
+      filters[field] = { mode: filter.mode, values: Array.from(filter.values) };
+    });
+    window.parent.postMessage({
+      type: "flybase-map-context",
+      context: {
+        renderer: customRendererActive() ? "fast_explorer" : "native_cellxgene",
+        n_obs: nObs,
+        visible_count: visibleCount,
+        stain_field: activeStainField,
+        subset_field: activeSubsetField,
+        filters,
+        camera: { zoom: camera.zoom, pan_x: camera.panX, pan_y: camera.panY },
+      },
+    }, window.location.origin);
+  }
+
+  function emitMapActionResult(action, status, detail) {
+    if (!window.parent || window.parent === window) return;
+    window.parent.postMessage({ type: "flybase-map-action-result", action, status, detail }, window.location.origin);
+  }
+
+  function emitHover(event) {
+    if (!customRendererActive() || !canvas || !xy || !nObs || !window.parent || window.parent === window) return;
+    const now = performance.now();
+    if (now - lastHoverAt < 80) return;
+    lastHoverAt = now;
+    const rect = canvas.getBoundingClientRect();
+    const minDim = Math.min(rect.width, rect.height);
+    const fitX = (2 * minDim * 0.92) / rect.width;
+    const fitY = (2 * minDim * 0.92) / rect.height;
+    const clipX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const clipY = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
+    const targetX = ((clipX - camera.panX) / camera.zoom) / fitX + 0.5;
+    const targetY = 0.5 - ((clipY - camera.panY) / camera.zoom) / fitY;
+    const predicates = buildFilterPredicates();
+    const stride = Math.max(1, Math.floor(nObs / 100000));
+    let nearest = -1;
+    let nearestDistance = Infinity;
+    for (let index = 0; index < nObs; index += stride) {
+      if (!passesPredicates(index, predicates)) continue;
+      const dx = xy[index * 2] - targetX;
+      const dy = xy[index * 2 + 1] - targetY;
+      const distance = dx * dx + dy * dy;
+      if (distance < nearestDistance) {
+        nearest = index;
+        nearestDistance = distance;
+      }
+    }
+    if (nearest < 0 || nearestDistance > (0.025 / camera.zoom) ** 2) return;
+    const values = {};
+    fields.forEach((meta, field) => {
+      const code = meta.codes[nearest];
+      if (code !== MISSING_CODE && meta.categories[code] !== undefined) values[field] = valueLabel(meta.categories[code]);
+    });
+    window.parent.postMessage({
+      type: "flybase-map-hover",
+      hover: { cell_index: nearest, x: xy[nearest * 2], y: xy[nearest * 2 + 1], values },
+    }, window.location.origin);
+  }
+
+  function handleAssistantAction(event) {
+    if (event.origin !== window.location.origin || event.source !== window.parent) return;
+    if (event.data?.type === "flybase-request-map-context") {
+      emitMapContext();
+      return;
+    }
+    if (event.data?.type !== "flybase-assistant-action") return;
+    const action = event.data.action || {};
+    if (action.type === "reset_view") {
+      resetCamera();
+      emitMapActionResult(action.type, "applied", "The fast explorer view was reset.");
+      return;
+    }
+    if (action.type === "set_stain") {
+      if (!availableStainFields().includes(action.field)) {
+        emitMapActionResult(action.type, "unsupported", `Unknown stain field: ${action.field}`);
+        return;
+      }
+      activeStainField = action.field;
+      rebuildRenderBuffers();
+      renderToolbar();
+      emitMapActionResult(action.type, "applied", `Staining by ${fieldLabel(activeStainField)}.`);
+      return;
+    }
+    if (action.type === "apply_subset") {
+      const field = String(action.field || "");
+      const values = Array.isArray(action.values) ? action.values.map(String) : [];
+      const valid = new Set(valuesForField(field));
+      if (!availableSubsetFields().includes(field) || !values.length || values.some((value) => !valid.has(value))) {
+        emitMapActionResult(action.type, "unsupported", "The requested subset field or value is unavailable in this view.");
+        return;
+      }
+      const mode = action.mode === "exclude" ? "exclude" : "include";
+      appliedFilters.set(field, { mode, values: new Set(values) });
+      draftFilters = cloneFilters(appliedFilters);
+      activeSubsetField = field;
+      syncEditorFromDraft(true);
+      updateDirtyState();
+      rebuildRenderBuffers();
+      renderToolbar();
+      emitMapActionResult(action.type, "applied", `Subset applied to ${fieldLabel(field)}.`);
+      return;
+    }
+    emitMapActionResult(action.type || "unknown", "unsupported", "This viewer does not support that action yet.");
   }
 
   function setStatus(message) {
@@ -995,6 +1106,7 @@
     );
     renderLabels();
     scheduleDraw();
+    emitMapContext();
   }
 
   function resetCamera() {
@@ -1003,6 +1115,7 @@
     camera.panY = 0;
     positionLabels();
     scheduleDraw();
+    emitMapContext();
   }
 
   function clipPointFromEvent(event) {
@@ -1022,7 +1135,10 @@
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (!dragging) return;
+      if (!dragging) {
+        emitHover(event);
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       const dx = event.clientX - dragX;
       const dy = event.clientY - dragY;
@@ -1164,6 +1280,7 @@
   }
 
   function boot() {
+    window.addEventListener("message", handleAssistantAction);
     setupDocument();
     observeNativePortals();
     if (!minimalRendererEnabled) {

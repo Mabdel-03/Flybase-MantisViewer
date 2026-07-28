@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { VisualizationRoute } from "../routes/VisualizationRoute";
 import { ProcessingRoute } from "../routes/ProcessingRoute";
@@ -6,6 +7,7 @@ import { ProcessingRunRoute } from "../routes/ProcessingRunRoute";
 import { ViewerPage } from "../routes/ViewerPage";
 import { AnalysisRoute } from "../routes/AnalysisRoute";
 import { AnalysisRunRoute } from "../routes/AnalysisRunRoute";
+import { AssistantPanel } from "../components/AssistantPanel";
 
 export function App() {
   return (
@@ -27,6 +29,8 @@ export function App() {
 }
 
 function Chrome() {
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
   return (
     <div className="chrome-shell">
       <header className="row chrome-header">
@@ -38,9 +42,13 @@ function Chrome() {
           <TabLink to="/">Visualization</TabLink>
           <TabLink to="/processing">Processing</TabLink>
           <TabLink to="/analysis">Analysis</TabLink>
+          <button className="assistant-toggle" onClick={() => setAssistantOpen((value) => !value)}>
+            <span>✦</span> Assistant
+          </button>
         </nav>
       </header>
       <Outlet />
+      <AssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import threading
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sqlmodel import Session, select
 
@@ -27,6 +28,7 @@ from flybase_shared.ids import new_id
 from flybase_viewer import LocalDryRunViewerLauncher, LocalProcessViewerLauncher, render_launch
 from flybase_viewer.session_manager import SessionRecord
 
+from ..config import load_settings
 from ..models.db_models import Dataset, ViewerSession
 from .viewer_proxy import set_active_viewer
 
@@ -166,6 +168,12 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
     viewer_h5ad = dataset.viewer_h5ad_artifact_id
     if not viewer_h5ad:
         raise ValueError(f"dataset {dataset.dataset_id} has no viewer H5AD")
+    # Resolve relative artifact paths against data_root so cellxgene gets an
+    # absolute path regardless of the API process's CWD.
+    p = Path(viewer_h5ad)
+    if not p.is_absolute():
+        p = load_settings().data_root / p
+    viewer_h5ad = str(p.resolve())
 
     store = DbSessionStore(session)
     existing = store.active_session_for_dataset(dataset.dataset_id)

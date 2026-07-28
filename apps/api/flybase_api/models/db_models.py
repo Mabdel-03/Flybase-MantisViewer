@@ -267,6 +267,22 @@ class Dataset(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
 
 
+class GeneBag(SQLModel, table=True):
+    """A user-visible, reusable set of genes for interpretation workflows."""
+
+    __tablename__ = "gene_bags"
+    gene_bag_id: str = Field(primary_key=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    dataset_id: Optional[str] = Field(default=None, foreign_key="datasets.dataset_id", index=True)
+    name: str
+    description: str = ""
+    genes: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    source: str = "manual"
+    metadata_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column("metadata", JSON))
+    created_by: str
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
 class MetadataAttachment(SQLModel, table=True):
     __tablename__ = "metadata_attachments"
     metadata_attachment_id: str = Field(primary_key=True)

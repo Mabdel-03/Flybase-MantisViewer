@@ -224,6 +224,34 @@ export interface ViewerSession {
   proxy_url: string | null;
 }
 
+export interface AssistantToolCall {
+  name: string;
+  label: string;
+  arguments?: Record<string, unknown>;
+  result: Record<string, unknown>;
+}
+
+export interface AssistantResponse {
+  message_id: string;
+  answer: string;
+  tool_calls: AssistantToolCall[];
+  mode: "openrouter" | "fallback";
+  model: string | null;
+  provider_error?: string;
+  suggestions: string[];
+  context: { page: string | null; dataset_id: string | null; map_context?: Record<string, unknown> };
+}
+
+export interface GeneBag {
+  gene_bag_id: string;
+  dataset_id: string | null;
+  name: string;
+  description: string;
+  genes: string[];
+  source: string;
+  created_at: string;
+}
+
 export type AnalysisType = "deg" | "cell_type_proportion" | "tf_activity" | "regulon";
 
 export interface AnalysisCapability {

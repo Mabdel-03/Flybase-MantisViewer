@@ -917,8 +917,8 @@ def _execute_job(ctx: _ExecCtx) -> None:
                 organism=ctx.organism, assay=ctx.assay,
                 viewer_h5ad_path=result["viewer_h5ad"], analysis_h5ad_path=result["analysis_h5ad"],
                 sidecar_dir=result.get("sidecar_dir"), default_color=result.get("default_color"),
-                n_obs=result.get("n_obs", 0), n_vars=result.get("n_vars", 0),
-                obs_columns=result.get("obs_columns", []), source_processing_job_id=ctx.job_id,
+                n_obs=int(result.get("n_obs", 0)), n_vars=int(result.get("n_vars", 0)),
+                obs_columns=list(result.get("obs_columns", [])), source_processing_job_id=ctx.job_id,
             )
         dataset_id = ds.dataset_id
         job_row = s.get(ProcessingJob, ctx.job_id)

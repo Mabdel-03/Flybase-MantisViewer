@@ -68,6 +68,8 @@ def validate_analysis_h5ad(adata_or_path: Any) -> ContractReport:
     # X should be log-normalized (finite, non-negative, not raw huge counts).
     X = a.X
     data = X.data if hasattr(X, "data") else np.asarray(X)
+    if isinstance(data, memoryview):
+        data = np.asarray(data)
     if data.size and not np.all(np.isfinite(data)):
         r.fail("X contains non-finite values")
 

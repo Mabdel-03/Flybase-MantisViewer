@@ -33,6 +33,7 @@ PREFIXES = {
     "analysis_cache": "acache",
     "artifact": "art",
     "dataset": "ds",
+    "gene_bag": "bag",
     "viewer_session": "vs",
     "tool_invocation": "tool",
 }

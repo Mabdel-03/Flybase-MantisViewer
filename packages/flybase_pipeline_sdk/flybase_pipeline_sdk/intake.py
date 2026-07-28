@@ -22,7 +22,10 @@ MARKER_SUFFIXES = (".tsv", ".csv")
 
 
 def _rel(path: Path, root: Path) -> str:
-    return str(path.relative_to(root))
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return path.name
 
 
 def _read_h5ad_header(path: Path) -> dict:
@@ -137,7 +140,10 @@ def inspect_upload(upload_dir: str | Path) -> UploadInspection:
         report.errors.append(f"upload dir not found: {root}")
         return report
 
-    files = [p for p in root.rglob("*") if p.is_file()]
+    if root.is_file():
+        files = [root]
+    else:
+        files = [p for p in root.rglob("*") if p.is_file()]
     report.detected_files = [_sniff_file(p, root) for p in files]
     kinds = {f.kind_guess for f in report.detected_files}
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import pytest
 
 from flybase_viewer import LocalDryRunViewerLauncher, ViewerSessionManager, render_launch
@@ -13,8 +14,11 @@ def test_render_launch_overrides_dataset_and_binds_loopback():
     assert spec.env["CXG_DATASET"] == "/data/ds/viewer/viewer.h5ad"  # not the global default
     assert spec.env["CXG_BIND_HOST"] == "127.0.0.1"
     assert spec.env["CXG_PORT"] == "5010"
-    assert spec.command[1].endswith("run_cellxgene.sh")
-    assert spec.command[2] == "single"  # never gateway (§17.4)
+    if sys.platform == "win32":
+        assert "win_launcher" in spec.command[2]
+    else:
+        assert spec.command[1].endswith("run_cellxgene.sh")
+        assert spec.command[2] == "single"  # never gateway (§17.4)
     assert " " not in spec.log_path  # space-free Slurm log path
 
 

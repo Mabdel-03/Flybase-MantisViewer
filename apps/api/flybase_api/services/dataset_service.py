@@ -3,12 +3,26 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlmodel import Session, select
 
 from flybase_shared.ids import new_id
 
 from ..models.db_models import Dataset
+
+
+def _json_safe(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if hasattr(obj, "item"):
+        try:
+            return obj.item()
+        except ValueError:
+            pass
+    return obj
 
 
 def public_analysis_profile(profile: dict) -> dict:
@@ -59,7 +73,7 @@ def register_dataset(
     obs_columns: list[str] | None = None,
 ) -> Dataset:
     """Register a validated viewer H5AD as a listable dataset."""
-    profile = build_analysis_profile(analysis_h5ad_path, organism=organism)
+    profile = _json_safe(build_analysis_profile(analysis_h5ad_path, organism=organism))
     ds = Dataset(
         dataset_id=new_id("dataset"),
         project_id=project_id,
@@ -73,9 +87,9 @@ def register_dataset(
         analysis_h5ad_artifact_id=analysis_h5ad_path,
         sidecar_artifact_id=sidecar_dir,
         default_color=default_color,
-        n_obs=n_obs,
-        n_vars=n_vars,
-        obs_columns=obs_columns or [],
+        n_obs=int(n_obs),
+        n_vars=int(n_vars),
+        obs_columns=list(obs_columns or []),
         analysis_profile=profile,
         created_at=datetime.now(timezone.utc),
     )
@@ -88,10 +102,10 @@ def register_dataset(
 def ensure_analysis_profile(session: Session, dataset: Dataset) -> dict:
     if dataset.analysis_profile and dataset.analysis_profile.get("fingerprint"):
         return dataset.analysis_profile
-    dataset.analysis_profile = build_analysis_profile(
+    dataset.analysis_profile = _json_safe(build_analysis_profile(
         dataset.analysis_h5ad_artifact_id,
         organism=dataset.organism,
-    )
+    ))
     session.add(dataset)
     session.commit()
     session.refresh(dataset)

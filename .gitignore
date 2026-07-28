@@ -50,3 +50,5 @@ apps/web/playwright-report/
 .ruff_cache/
 .coverage
 htmlcov/
+flybase.db-wal
+flybase.db-shm

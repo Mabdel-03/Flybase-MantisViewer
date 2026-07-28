@@ -28,6 +28,8 @@ import type {
   Reference,
   UploadInspection,
   ViewerSession,
+  AssistantResponse,
+  GeneBag,
 } from "./types";
 
 // Dev identity; overridable so the UI can exercise cross-project behavior.
@@ -171,4 +173,14 @@ export const api = {
   openViewerSession: (datasetId: string) =>
     req<ViewerSession>("POST", `/api/datasets/${datasetId}/viewer-session`),
   getViewerSession: (id: string) => req<ViewerSession>("GET", `/api/viewer-sessions/${id}`),
+  assistantChat: (payload: {
+    message: string;
+    dataset_id?: string;
+    page?: string;
+    history?: { role: "user" | "assistant"; content: string }[];
+    map_context?: Record<string, unknown>;
+  }) =>
+    req<AssistantResponse>("POST", "/api/assistant/chat", payload),
+  listBags: (datasetId?: string) =>
+    req<GeneBag[]>("GET", `/api/bags${datasetId ? `?dataset_id=${encodeURIComponent(datasetId)}` : ""}`),
 };

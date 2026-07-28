@@ -35,8 +35,32 @@ class Settings:
     dev_project_id: str
     api_host: str
     api_port: int
+    openrouter_api_key: str = ""
+    openrouter_model: str = "~openai/gpt-latest"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_site_url: str = ""
+    openrouter_app_name: str = "Flybase Platform"
+    openrouter_reasoning_effort: str = "medium"
+    openrouter_timeout_seconds: float = 45.0
     # When true, StaticFiles serves the built Vite SPA from apps/web/dist.
     serve_web: bool = field(default=True)
+
+
+def _resolve_path(raw: str | None, repo_root: Path, default: str) -> Path:
+    """Resolve a relative path against repo_root so CWD doesn't matter."""
+    p = Path(raw if raw else default)
+    return repo_root / p if not p.is_absolute() else p
+
+
+def _resolve_db_url(raw: str | None, repo_root: Path) -> str:
+    if raw is None:
+        return f"sqlite:///{repo_root / 'flybase.db'}"
+    prefix = "sqlite:///"
+    if raw.startswith(prefix):
+        p = Path(raw[len(prefix):])
+        if not p.is_absolute():
+            raw = f"{prefix}{repo_root / p}"
+    return raw
 
 
 def load_settings() -> Settings:
@@ -45,12 +69,19 @@ def load_settings() -> Settings:
     # Umbrella config first (shared source of truth), then process env wins.
     env = {**paths_env(), **os.environ}
     return Settings(
-        db_url=env.get("FLYBASE_DB_URL", f"sqlite:///{repo_root / 'flybase.db'}"),
-        data_root=Path(env.get("FLYBASE_DATA_ROOT", DEFAULT_DATA_ROOT)),
-        config_dir=Path(env.get("FLYBASE_CONFIG_DIR", str(repo_root / "configs"))),
+        db_url=_resolve_db_url(env.get("FLYBASE_DB_URL"), repo_root),
+        data_root=_resolve_path(env.get("FLYBASE_DATA_ROOT"), repo_root, DEFAULT_DATA_ROOT),
+        config_dir=_resolve_path(env.get("FLYBASE_CONFIG_DIR"), repo_root, "configs"),
         dev_user_id=env.get("FLYBASE_DEV_USER_ID", "user_dev"),
         dev_project_id=env.get("FLYBASE_DEV_PROJECT_ID", "proj_dev"),
         api_host=env.get("FLYBASE_API_HOST", "127.0.0.1"),
         api_port=int(env.get("FLYBASE_API_PORT", "8000")),
         serve_web=env.get("FLYBASE_SERVE_WEB", "1") not in ("0", "false", "False"),
+        openrouter_api_key=env.get("OPENROUTER_API_KEY", ""),
+        openrouter_model=env.get("OPENROUTER_MODEL", "~openai/gpt-latest"),
+        openrouter_base_url=env.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
+        openrouter_site_url=env.get("OPENROUTER_SITE_URL", ""),
+        openrouter_app_name=env.get("OPENROUTER_APP_NAME", "Flybase Platform"),
+        openrouter_reasoning_effort=env.get("OPENROUTER_REASONING_EFFORT", "medium"),
+        openrouter_timeout_seconds=float(env.get("OPENROUTER_TIMEOUT_SECONDS", "45")),
     )
