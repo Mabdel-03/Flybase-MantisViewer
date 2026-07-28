@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import os
 import socket
+import subprocess
+import sys
 import threading
 import urllib.request
 from dataclasses import dataclass
@@ -44,6 +46,7 @@ class ViewerProc:
     origin: str
     port: int
     pid: int | None  # None -> externally managed (the atlas); never killed
+    mode: str = "sleek"
 
 
 # viewer_h5ad path -> ViewerProc
@@ -74,6 +77,17 @@ def _origin_ready(origin: str) -> bool:
 def _pid_alive(pid: int | None) -> bool:
     if pid is None:
         return True  # externally managed
+    if sys.platform == "win32":
+        # os.kill(pid, 0) is not supported on Windows (raises OSError).
+        # Use tasklist to check whether the PID is still running.
+        try:
+            result = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                capture_output=True, text=True, timeout=5,
+            )
+            return str(pid) in result.stdout
+        except Exception:
+            return False
     try:
         os.kill(pid, 0)
         return True
@@ -159,6 +173,49 @@ def _stain_subset_fields(dataset: Dataset) -> tuple[str, str]:
     return fields, fields
 
 
+def _ensure_minimal_sidecar(
+    h5ad_path: Path,
+    sidecar_dir: Path,
+    default_color: str,
+    stain_fields: str,
+    subset_fields: str,
+    embedding_name: str | None = None,
+) -> bool:
+    """Build a minimal-renderer sidecar on demand if it is not already present."""
+    import logging
+    log = logging.getLogger(__name__)
+    if (sidecar_dir / "minimal_schema.json").exists():
+        return True
+    sidecar_dir.mkdir(parents=True, exist_ok=True)
+    builder = Path(__file__).resolve().parents[3] / "Serving" / "build_minimal_umap_sidecar.py"
+    embedding_arg = (embedding_name or "umap").removeprefix("X_")
+    cmd = [
+        sys.executable,
+        str(builder),
+        str(h5ad_path),
+        "--out-dir",
+        str(sidecar_dir),
+        "--embedding",
+        embedding_arg,
+        "--default-color",
+        default_color or "cell_type",
+        "--stain-fields",
+        stain_fields,
+        "--subset-fields",
+        subset_fields,
+    ]
+    try:
+        log.info("Building minimal sidecar for %s -> %s", h5ad_path, sidecar_dir)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            log.warning("Sidecar build failed for %s: %s", h5ad_path, result.stderr)
+            return False
+        return (sidecar_dir / "minimal_schema.json").exists()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Sidecar build error for %s: %s", h5ad_path, exc)
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -185,7 +242,7 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
             sid = existing.viewer_session_id if existing else new_id("viewer_session")
             row = store.save(SessionRecord(
                 viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
-                status="ready", mode="sleek",
+                status="ready", mode=proc.mode,
                 slurm_id=(existing.slurm_id if existing else "live-reuse"),
                 internal_url=proc.origin, proxy_url=f"/viewer/{sid}/",
             ))
@@ -198,11 +255,22 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
         public_port = _alloc_public_port()
         origin = f"http://127.0.0.1:{public_port}"
         stain, subset = _stain_subset_fields(dataset)
+        sidecar_dir: Path | None = None
+        if dataset.sidecar_artifact_id:
+            p = Path(dataset.sidecar_artifact_id)
+            sidecar_dir = p if p.is_absolute() else load_settings().data_root / p
+        else:
+            sidecar_dir = Path(viewer_h5ad).parent / "minimal_umap"
+        if not (sidecar_dir / "minimal_schema.json").exists():
+            _ensure_minimal_sidecar(Path(viewer_h5ad), sidecar_dir, dataset.default_color, stain, subset, dataset.default_embedding)
+        mode = "minimal" if (sidecar_dir / "minimal_schema.json").exists() else "sleek"
+        sidecar_path = str(sidecar_dir.resolve()) if (sidecar_dir / "minimal_schema.json").exists() else None
         spec = render_launch(
             dataset_path=viewer_h5ad, session_id=sid, public_port=public_port,
-            sidecar_dir=dataset.sidecar_artifact_id or None,
+            sidecar_dir=sidecar_path,
             default_color=dataset.default_color, default_embedding=dataset.default_embedding,
             stain_fields=stain, subset_fields=subset,
+            mode=mode,
         )
         launcher = _launcher()
         job_id = launcher.launch(spec)
@@ -211,35 +279,52 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
             # Dry-run stub (tests / no-HPC): no real origin, ready immediately.
             return store.save(SessionRecord(
                 viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
-                status="ready", mode="sleek", slurm_id=job_id,
+                status="ready", mode=mode, slurm_id=job_id,
                 internal_url=origin, proxy_url=f"/viewer/{sid}/",
             ))
 
         pid = int(job_id[4:]) if job_id.startswith("pid-") else None
-        _registry[viewer_h5ad] = ViewerProc(origin=origin, port=public_port, pid=pid)
+        _registry[viewer_h5ad] = ViewerProc(origin=origin, port=public_port, pid=pid, mode=mode)
         return store.save(SessionRecord(
             viewer_session_id=sid, dataset_id=dataset.dataset_id, project_id=dataset.project_id,
-            status="starting", mode="sleek", slurm_id=job_id,
+            status="starting", mode=mode, slurm_id=job_id,
             internal_url=origin, proxy_url=f"/viewer/{sid}/",
         ))
 
 
 def ensure_ready(session: Session, row: ViewerSession) -> ViewerSession:
     """Lazy readiness: if a starting session's origin now answers, mark it ready
-    and make it the active viewer. Called from the status-poll endpoint."""
+    and make it the active viewer. If the launcher process has died, mark the
+    session as failed so the frontend doesn't poll forever."""
     if row.status == "ready":
         # Keep the active origin pointing at the last-polled ready session
         # (single-active-at-root; the full-screen page shows one at a time).
         if row.internal_url:
             set_active_viewer(row.viewer_session_id, row.project_id, row.internal_url)
         return row
-    if row.status == "starting" and row.internal_url and _origin_ready(row.internal_url):
-        row.status = "ready"
-        row.last_accessed_at = datetime.now(timezone.utc)
-        session.add(row)
-        session.commit()
-        session.refresh(row)
-        set_active_viewer(row.viewer_session_id, row.project_id, row.internal_url)
+    if row.status == "starting" and row.internal_url:
+        if _origin_ready(row.internal_url):
+            row.status = "ready"
+            row.last_accessed_at = datetime.now(timezone.utc)
+            session.add(row)
+            session.commit()
+            session.refresh(row)
+            set_active_viewer(row.viewer_session_id, row.project_id, row.internal_url)
+            return row
+        # If the launcher process is dead and the origin is still unreachable,
+        # the session has failed — stop polling and surface the error.
+        slurm_id = row.slurm_id or ""
+        if slurm_id.startswith("pid-"):
+            try:
+                pid = int(slurm_id[len("pid-"):])
+            except ValueError:
+                pid = None
+            if pid is not None and not _pid_alive(pid):
+                row.status = "failed"
+                row.last_accessed_at = datetime.now(timezone.utc)
+                session.add(row)
+                session.commit()
+                session.refresh(row)
     return row
 
 
@@ -248,7 +333,9 @@ def stop_session(session: Session, row: ViewerSession) -> None:
     proc = None
     ds = session.get(Dataset, row.dataset_id)
     if ds and ds.viewer_h5ad_artifact_id:
-        proc = _registry.get(ds.viewer_h5ad_artifact_id)
+        p = Path(ds.viewer_h5ad_artifact_id)
+        h5ad_key = str(p.resolve()) if p.is_absolute() else str(load_settings().data_root / p)
+        proc = _registry.get(h5ad_key)
     if proc and proc.pid is not None:
         LocalProcessViewerLauncher().stop(f"pid-{proc.pid}")
         _registry.pop(ds.viewer_h5ad_artifact_id, None)

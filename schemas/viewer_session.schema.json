@@ -4,7 +4,8 @@
       "enum": [
         "sleek",
         "native",
-        "gateway_dev"
+        "gateway_dev",
+        "minimal"
       ],
       "title": "ViewerMode",
       "type": "string"

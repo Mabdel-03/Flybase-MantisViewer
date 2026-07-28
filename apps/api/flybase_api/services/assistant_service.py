@@ -19,7 +19,6 @@ from . import analysis_service, dataset_service
 
 logger = logging.getLogger(__name__)
 
-MAX_TOOL_ROUNDS = 4
 FLYBASE_API_URL = "https://api.flybase.org/api/v1.0"
 
 SYSTEM_PROMPT = """You are the Flybase Co-scientist, a careful research companion for Drosophila single-cell analysis.
@@ -404,7 +403,7 @@ async def run_chat(
 
     try:
         async with httpx.AsyncClient(timeout=settings.openrouter_timeout_seconds) as client:
-            for _ in range(MAX_TOOL_ROUNDS):
+            for _ in range(settings.openrouter_max_tool_rounds):
                 payload: dict[str, Any] = {
                     "model": settings.openrouter_model,
                     "messages": messages,
@@ -412,7 +411,7 @@ async def run_chat(
                     "tool_choice": "auto",
                     "parallel_tool_calls": False,
                     "temperature": 0.2,
-                    "max_tokens": 1400,
+                    "max_tokens": settings.openrouter_max_tokens,
                 }
                 if settings.openrouter_reasoning_effort:
                     payload["reasoning"] = {"effort": settings.openrouter_reasoning_effort}

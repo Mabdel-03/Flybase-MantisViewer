@@ -101,9 +101,12 @@ def render_launch(
         # the sleek proxy auto-falls-back, but disable the renderer explicitly.
         env["CXG_MINIMAL_RENDERER_ENABLED"] = "false"
     # On Windows, run cellxgene directly (no bash/sh script available).
+    # Run win_launcher.py as a script (not ``-m``) so the subprocess doesn't
+    # need flybase_viewer installed — the script uses only stdlib.
     if _is_windows():
+        win_launcher_py = str(Path(__file__).resolve().parent / "win_launcher.py")
         command = [
-            sys.executable, "-m", "flybase_viewer.win_launcher",
+            sys.executable, win_launcher_py,
             "--dataset", dataset_path,
             "--public-port", str(public_port),
             "--internal-port", str(internal_port),

@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { api } from "../lib/apiClient";
 import type { AssistantToolCall, GeneBag } from "../lib/types";
 
@@ -136,12 +138,13 @@ export function AssistantPanel({ open, onClose, datasetId }: { open: boolean; on
       </div>}
 
       <div className="assistant-body">
-        {hover && <div className="assistant-hover"><div className="row between"><b>Hovered cell</b><button onClick={() => void submit("Explain the currently hovered cell using the available evidence.")} disabled={busy}>Explain</button></div><span>Cell {String(hover.cell_index)}</span><small>{Object.entries(hoverValues).slice(0, 4).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}</small></div>}
-        {explanation && <div className="assistant-explanation"><div className="row between"><b>{explanation.title}</b><button onClick={() => setExplanation(null)}>×</button></div><p>{explanation.body}</p></div>}
+        {hover && <div className="assistant-hover"><div className="row between"><b>Hovered cell</b><button onClick={() => void submit("Explain the currently hovered cell using the available evidence.")} disabled={busy}>Explain</button></div><span>Cell {String(hover.cell_index)}</span><small>{Object.entries(hoverValues).slice(0, 4).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}</small></div>}              {explanation && <div className="assistant-explanation"><div className="row between"><b>{explanation.title}</b><button onClick={() => setExplanation(null)}>×</button></div><RichText content={explanation.body} /></div>}
         <div className="assistant-thread">
           {messages.map((message) => (
             <div key={message.id} className={`assistant-message ${message.role}`}>
-              <div className="assistant-bubble">{message.content}</div>
+              <div className="assistant-bubble">
+                {message.role === "assistant" ? <RichText content={message.content} /> : message.content}
+              </div>
               {message.mode && <div className="assistant-mode">{message.mode === "openrouter" ? `OpenRouter · ${message.model ?? "model"}` : "Local fallback"}</div>}
               {message.tools?.map((tool) => <ToolCard key={`${message.id}-${tool.name}`} tool={tool} />)}
               {message.suggestions && message.role === "assistant" && (
@@ -214,6 +217,27 @@ function ToolCard({ tool }: { tool: AssistantToolCall }) {
       )}
       {tool.name === "request_map_action" && hasMapAction && <div className="assistant-action-result">Map action requested</div>}
     </div>
+  );
+}
+
+function RichText({ content }: { content: string }) {
+  return (
+    <ReactMarkdown
+      className="markdown-body"
+      remarkPlugins={[remarkGfm]}
+      components={{ a: MarkdownLink }}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
+
+function MarkdownLink(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
+  const { children, ...rest } = props;
+  return (
+    <a {...rest} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
+      {children}
+    </a>
   );
 }
 

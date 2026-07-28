@@ -15,7 +15,7 @@ def test_render_launch_overrides_dataset_and_binds_loopback():
     assert spec.env["CXG_BIND_HOST"] == "127.0.0.1"
     assert spec.env["CXG_PORT"] == "5010"
     if sys.platform == "win32":
-        assert "win_launcher" in spec.command[2]
+        assert "win_launcher" in spec.command[1]
     else:
         assert spec.command[1].endswith("run_cellxgene.sh")
         assert spec.command[2] == "single"  # never gateway (§17.4)

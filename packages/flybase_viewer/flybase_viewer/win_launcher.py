@@ -8,10 +8,52 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+
+def _find_cellxgene() -> list[str]:
+    """Return the cellxgene launch command.
+
+    Tries multiple discovery strategies so the launcher works across different
+    Windows Python installations (pip, conda, venv, global).
+    """
+    # 1. shutil.which — finds cellxgene.exe on PATH (pip global/user installs).
+    exe = shutil.which("cellxgene")
+    if exe:
+        return [exe]
+
+    # 2. Look in common locations relative to the Python executable.
+    py_dir = Path(sys.executable).parent
+    candidates = [
+        py_dir / "cellxgene.exe",
+        py_dir / "Scripts" / "cellxgene.exe",
+    ]
+    for c in candidates:
+        if c.exists():
+            return [str(c)]
+
+    # 3. Run as a Python module (works when cellxgene is pip-installed in the
+    #    current environment but no .exe shim exists on PATH).
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "cellxgene", "--version"],
+            capture_output=True, timeout=10,
+        )
+        if result.returncode == 0:
+            return [sys.executable, "-m", "cellxgene"]
+    except Exception:
+        pass
+
+    print(
+        "[win-launcher] ERROR: cannot find cellxgene. "
+        "Install it with: pip install cellxgene",
+        file=sys.stderr, flush=True,
+    )
+    sys.exit(1)
 
 
 def main() -> int:
@@ -24,11 +66,16 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parents[3]
     proxy_script = repo_root / "Serving" / "flybase_sleek_proxy.py"
     asset_dir = repo_root / "Serving" / "ui"
+    if not proxy_script.is_file():
+        print(
+            f"[win-launcher] ERROR: sleek proxy not found at {proxy_script}",
+            file=sys.stderr, flush=True,
+        )
+        return 4
 
-    cellxgene_bin = Path(sys.executable).parent / "cellxgene.exe"
-
+    cxg_base = _find_cellxgene()
     cxg_cmd = [
-        str(cellxgene_bin),
+        *cxg_base,
         "launch",
         args.dataset,
         "--host",
@@ -40,7 +87,16 @@ def main() -> int:
         "--max-category-items",
         "200",
     ]
+    # Ensure the cellxgene FBS bytes patch is on PYTHONPATH so the layout/data
+    # endpoints return valid bytes instead of bytearray (flatbuffers compatibility).
+    serving_dir = str(Path(__file__).resolve().parents[2] / "Serving")
+    env = dict(os.environ)
+    if env.get("PYTHONPATH"):
+        env["PYTHONPATH"] = f"{serving_dir}{os.pathsep}{env['PYTHONPATH']}"
+    else:
+        env["PYTHONPATH"] = serving_dir
 
+    ui_profile = os.environ.get("CXG_UI_MODE", "sleek")
     proxy_cmd = [
         sys.executable,
         str(proxy_script),
@@ -52,6 +108,8 @@ def main() -> int:
         f"http://127.0.0.1:{args.internal_port}",
         "--asset-dir",
         str(asset_dir),
+        "--ui-profile",
+        ui_profile,
         "--default-color",
         os.environ.get("CXG_DEFAULT_COLOR", "cell_type"),
         "--default-layout",
@@ -70,16 +128,51 @@ def main() -> int:
         proxy_cmd.extend(["--minimal-renderer-enabled", os.environ["CXG_MINIMAL_RENDERER_ENABLED"]])
 
     print(f"[win-launcher] starting upstream cellxgene on port {args.internal_port}...", flush=True)
-    cxg_proc = subprocess.Popen(cxg_cmd, env=os.environ)
+    try:
+        cxg_proc = subprocess.Popen(cxg_cmd, env=env)
+    except FileNotFoundError:
+        print(
+            f"[win-launcher] ERROR: cellxgene executable not found: {cxg_cmd[0]}",
+            file=sys.stderr, flush=True,
+        )
+        return 2
+    except Exception as exc:
+        print(
+            f"[win-launcher] ERROR: failed to start cellxgene: {exc}",
+            file=sys.stderr, flush=True,
+        )
+        return 2
 
     print(f"[win-launcher] starting sleek proxy on port {args.public_port} -> {args.internal_port}...", flush=True)
-    proxy_proc = subprocess.Popen(proxy_cmd, env=os.environ)
+    try:
+        proxy_proc = subprocess.Popen(proxy_cmd, env=env)
+    except Exception as exc:
+        print(
+            f"[win-launcher] ERROR: failed to start sleek proxy: {exc}",
+            file=sys.stderr, flush=True,
+        )
+        cxg_proc.terminate()
+        cxg_proc.wait()
+        return 3
 
+    exit_code = 0
     try:
         while True:
             r1 = cxg_proc.poll()
             r2 = proxy_proc.poll()
             if r1 is not None or r2 is not None:
+                if r1 is not None and r1 != 0:
+                    print(
+                        f"[win-launcher] cellxgene exited with code {r1}",
+                        file=sys.stderr, flush=True,
+                    )
+                    exit_code = r1
+                if r2 is not None and r2 != 0:
+                    print(
+                        f"[win-launcher] sleek proxy exited with code {r2}",
+                        file=sys.stderr, flush=True,
+                    )
+                    exit_code = exit_code or r2
                 break
             time.sleep(1)
     except KeyboardInterrupt:
@@ -89,9 +182,13 @@ def main() -> int:
             if p.poll() is None:
                 try:
                     p.terminate()
+                    p.wait(timeout=5)
                 except Exception:
-                    pass
-    return 0
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+    return exit_code
 
 
 if __name__ == "__main__":

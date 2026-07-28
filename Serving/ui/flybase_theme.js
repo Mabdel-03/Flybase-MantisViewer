@@ -68,6 +68,8 @@
   let canvas = null;
   let labelLayer = null;
   let statusNode = null;
+  let tooltip = null;
+  let pinnedCell = null;
   let gl = null;
   let glProgram = null;
   let posBuffer = null;
@@ -467,24 +469,26 @@
     window.parent.postMessage({ type: "flybase-map-action-result", action, status, detail }, window.location.origin);
   }
 
-  function emitHover(event) {
-    if (!customRendererActive() || !canvas || !xy || !nObs || !window.parent || window.parent === window) return;
-    const now = performance.now();
-    if (now - lastHoverAt < 80) return;
-    lastHoverAt = now;
+  function dataPointToClip(x, y, fitX, fitY) {
+    return {
+      x: ((x - 0.5) * fitX) * camera.zoom + camera.panX,
+      y: -((y - 0.5) * fitY) * camera.zoom + camera.panY,
+    };
+  }
+
+  function findNearestDataPoint(event) {
+    if (!canvas || !xy || !nObs) return null;
     const rect = canvas.getBoundingClientRect();
     const minDim = Math.min(rect.width, rect.height);
     const fitX = (2 * minDim * 0.92) / rect.width;
     const fitY = (2 * minDim * 0.92) / rect.height;
-    const clipX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const clipY = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
-    const targetX = ((clipX - camera.panX) / camera.zoom) / fitX + 0.5;
-    const targetY = 0.5 - ((clipY - camera.panY) / camera.zoom) / fitY;
+    const mouse = clipPointFromEvent(event);
+    const targetX = ((mouse.x - camera.panX) / camera.zoom) / fitX + 0.5;
+    const targetY = 0.5 - ((mouse.y - camera.panY) / camera.zoom) / fitY;
     const predicates = buildFilterPredicates();
-    const stride = Math.max(1, Math.floor(nObs / 100000));
     let nearest = -1;
     let nearestDistance = Infinity;
-    for (let index = 0; index < nObs; index += stride) {
+    for (let index = 0; index < nObs; index += 1) {
       if (!passesPredicates(index, predicates)) continue;
       const dx = xy[index * 2] - targetX;
       const dy = xy[index * 2 + 1] - targetY;
@@ -494,16 +498,74 @@
         nearestDistance = distance;
       }
     }
-    if (nearest < 0 || nearestDistance > (0.025 / camera.zoom) ** 2) return;
-    const values = {};
+    if (nearest < 0) return null;
+    // Convert data-space distance to on-screen pixels so the hover radius is
+    // meaningful at every zoom level.
+    const p = dataPointToClip(xy[nearest * 2], xy[nearest * 2 + 1], fitX, fitY);
+    const screenDx = ((p.x - mouse.x) / 2) * rect.width;
+    const screenDy = -((p.y - mouse.y) / 2) * rect.height;
+    const screenDist = Math.sqrt(screenDx * screenDx + screenDy * screenDy);
+    return { index: nearest, screenDist };
+  }
+
+  function tooltipHtmlForCell(index) {
+    let html = `<strong style=\"color:var(--fly-accent)\">Cell ${index}</strong><br>`;
     fields.forEach((meta, field) => {
-      const code = meta.codes[nearest];
-      if (code !== MISSING_CODE && meta.categories[code] !== undefined) values[field] = valueLabel(meta.categories[code]);
+      const code = meta.codes[index];
+      if (code !== MISSING_CODE && meta.categories[code] !== undefined) {
+        html += `<span style=\"color:var(--fly-muted)\">${fieldLabel(field)}:</span> ${valueLabel(meta.categories[code])}<br>`;
+      }
     });
-    window.parent.postMessage({
-      type: "flybase-map-hover",
-      hover: { cell_index: nearest, x: xy[nearest * 2], y: xy[nearest * 2 + 1], values },
-    }, window.location.origin);
+    return html;
+  }
+
+  function updateTooltip(event, index, pinned) {
+    if (!tooltip) return;
+    if (index == null || index < 0) {
+      if (!pinned) tooltip.style.display = "none";
+      return;
+    }
+    tooltip.innerHTML = tooltipHtmlForCell(index) + (pinned ? '<br><em style="color:var(--fly-accent)">(pinned)</em>' : '');
+    // Make the tooltip visible before measuring so the first clamp uses real
+    // dimensions (offsetWidth/Height are 0 while display is none).
+    tooltip.style.display = "block";
+    const margin = 12;
+    const width = tooltip.offsetWidth || 280;
+    const height = tooltip.offsetHeight || 120;
+    let left = event.clientX + margin;
+    let top = event.clientY + margin;
+    if (left + width > window.innerWidth) left = event.clientX - width - margin;
+    if (top + height > window.innerHeight) top = event.clientY - height - margin;
+    left = Math.max(4, left);
+    top = Math.max(4, top);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  }
+
+  function emitHover(event) {
+    if (!customRendererActive()) return;
+    const now = performance.now();
+    if (now - lastHoverAt < 80) return;
+    lastHoverAt = now;
+    const result = findNearestDataPoint(event);
+    if (!result || result.screenDist > 12) {
+      if (!pinnedCell) updateTooltip(event, null, false);
+      return;
+    }
+    if (!pinnedCell || pinnedCell.index !== result.index) {
+      updateTooltip(event, result.index, false);
+    }
+    if (window.parent && window.parent !== window) {
+      const values = {};
+      fields.forEach((meta, field) => {
+        const code = meta.codes[result.index];
+        if (code !== MISSING_CODE && meta.categories[code] !== undefined) values[field] = valueLabel(meta.categories[code]);
+      });
+      window.parent.postMessage({
+        type: "flybase-map-hover",
+        hover: { cell_index: result.index, x: xy[result.index * 2], y: xy[result.index * 2 + 1], values },
+      }, window.location.origin);
+    }
   }
 
   function handleAssistantAction(event) {
@@ -564,11 +626,13 @@
       '<canvas class="flybase-umap-canvas" aria-label="UMAP"></canvas>',
       '<div class="flybase-label-layer" aria-hidden="true"></div>',
       '<div class="flybase-umap-status">Loading UMAP</div>',
+      '<div class="flybase-tooltip" role="tooltip" style="display:none"></div>',
     ].join("");
     document.body.appendChild(host);
     canvas = host.querySelector(".flybase-umap-canvas");
     labelLayer = host.querySelector(".flybase-label-layer");
     statusNode = host.querySelector(".flybase-umap-status");
+    tooltip = host.querySelector(".flybase-tooltip");
     installCanvasHandlers();
     return host;
   }
@@ -1162,13 +1226,28 @@
     canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const oldZoom = camera.zoom;
-      const nextZoom = Math.max(0.6, Math.min(80, oldZoom * Math.exp(-event.deltaY * 0.0012)));
+      const nextZoom = Math.max(1e-12, oldZoom * Math.exp(-event.deltaY * 0.0012));
       const mouse = clipPointFromEvent(event);
       camera.panX = mouse.x - (mouse.x - camera.panX) * (nextZoom / oldZoom);
       camera.panY = mouse.y - (mouse.y - camera.panY) * (nextZoom / oldZoom);
       camera.zoom = nextZoom;
       scheduleDraw();
     }, { passive: false });
+    canvas.addEventListener("click", (event) => {
+      const result = findNearestDataPoint(event);
+      if (!result || result.screenDist > 12) {
+        pinnedCell = null;
+        if (tooltip) tooltip.style.display = "none";
+        return;
+      }
+      if (pinnedCell && pinnedCell.index === result.index) {
+        pinnedCell = null;
+        updateTooltip(event, result.index, false);
+      } else {
+        pinnedCell = { index: result.index };
+        updateTooltip(event, result.index, true);
+      }
+    });
     canvas.addEventListener("dblclick", resetCamera);
     window.addEventListener("resize", scheduleDraw);
   }

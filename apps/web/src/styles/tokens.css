@@ -98,7 +98,30 @@ code { background: var(--fly-panel-2); padding: 1px 5px; border-radius: 4px; }
 .assistant-composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--fly-border); background: var(--fly-panel); }
 .assistant-composer input { min-width: 0; flex: 1; }
 .assistant-composer button { width: 38px; padding: 7px 0; }
-@media (max-width: 700px) { .chrome-header { align-items: flex-start; flex-direction: column; gap: 12px; } .chrome-nav { flex-wrap: wrap; } .assistant-panel { top: 16px; right: 16px; height: calc(100vh - 32px); } }
+.markdown-body { white-space: normal; line-height: 1.55; overflow-x: auto; }
+.markdown-body > *:first-child { margin-top: 0; }
+.markdown-body > *:last-child { margin-bottom: 0; }
+.markdown-body p { margin: 0 0 9px; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { margin: 13px 0 7px; color: var(--fly-text); font-weight: 600; }
+.markdown-body h1 { font-size: 18px; }
+.markdown-body h2 { font-size: 16px; }
+.markdown-body h3 { font-size: 14px; }
+.markdown-body h4 { font-size: 13px; }
+.markdown-body a { color: var(--fly-accent); text-decoration: none; }
+.markdown-body a:hover { text-decoration: underline; }
+.markdown-body ul, .markdown-body ol { margin: 0 0 9px; padding-left: 20px; }
+.markdown-body li { margin: 2px 0; }
+.markdown-body blockquote { margin: 0 0 9px; padding: 6px 10px; border-left: 3px solid var(--fly-accent-dim); color: var(--fly-muted); background: rgba(255,255,255,.03); border-radius: 0 6px 6px 0; }
+.markdown-body code { background: var(--fly-panel-2); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.markdown-body pre { max-width: 100%; overflow-x: auto; margin: 0 0 9px; padding: 9px 11px; background: var(--fly-panel-2); border: 1px solid var(--fly-border); border-radius: 7px; white-space: pre-wrap; }
+.markdown-body pre code { background: transparent; padding: 0; border-radius: 0; }
+.markdown-body table { width: 100%; border-collapse: collapse; margin: 0 0 9px; font-size: 12px; }
+.markdown-body th, .markdown-body td { padding: 6px 8px; border: 1px solid var(--fly-border); text-align: left; }
+.markdown-body th { background: var(--fly-panel-2); color: var(--fly-text); font-weight: 600; }
+.markdown-body tr:nth-child(even) { background: rgba(255,255,255,.02); }
+.markdown-body hr { border: 0; border-top: 1px solid var(--fly-border); margin: 11px 0; }
+.markdown-body img { max-width: 100%; border-radius: 6px; }
+@media (max-width: 700px) { .chrome-shell { padding: 16px; } .chrome-header { align-items: flex-start; flex-direction: column; gap: 12px; } .chrome-nav { flex-wrap: wrap; } .assistant-panel { top: 16px; right: 16px; height: calc(100vh - 32px); } }
 
 /* Analysis workspace: progressive disclosure, strong hierarchy, low chrome. */
 .compact { margin: 2px 0 0; }

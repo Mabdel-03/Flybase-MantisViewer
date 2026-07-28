@@ -1,0 +1,13 @@
+[cellxgene] Starting the CLI...
+[cellxgene] Warning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead. 
+[cellxgene] Loading data from viewer.h5ad, this may take a while...
+WARNING:root:Type float64 will be converted to 32 bit float and may lose precision.
+WARNING:root:Type float64 will be converted to 32 bit float and may lose precision.
+WARNING:root:Type float64 will be converted to 32 bit float and may lose precision.
+DEBUG get_embedding_names layouts= ['umap']
+[cellxgene] Warning: Use obsm (e.g. `k in adata.obsm` or `adata.obsm.keys() | {'u'}`) instead of AnnData.obsm_keys, AnnData.obsm_keys is deprecated and will be removed in the future. 
+DEBUG obsm_keys= ['X_tsne', 'X_umap']
+[cellxgene] Launching! Please go to http://127.0.0.1:5030 in your browser.
+[cellxgene] Type CTRL-C at any time to exit.
+ERROR:werkzeug:Error on request:
+AssertionError: applications must write bytes

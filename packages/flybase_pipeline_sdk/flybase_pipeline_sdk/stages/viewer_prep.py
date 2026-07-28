@@ -24,10 +24,13 @@ def viewer_prep(adata: Any, cfg: StageConfig) -> Any:
     v.var_names_make_unique()
 
     # Keep only 2-D embeddings (what the viewer can plot); drop high-d reps.
+    # cellxgene renders them more smoothly as float32 numpy arrays.
     for key in list(v.obsm.keys()):
         arr = v.obsm[key]
         if getattr(arr, "ndim", 2) != 2 or arr.shape[1] != 2:
             del v.obsm[key]
+        else:
+            v.obsm[key] = np.asarray(arr, dtype=np.float32)
 
     # Clean categoricals: no NaN labels (cellxgene rejects them).
     for col in v.obs.columns:

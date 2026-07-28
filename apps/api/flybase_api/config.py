@@ -42,6 +42,8 @@ class Settings:
     openrouter_app_name: str = "Flybase Platform"
     openrouter_reasoning_effort: str = "medium"
     openrouter_timeout_seconds: float = 45.0
+    openrouter_max_tool_rounds: int = 8
+    openrouter_max_tokens: int = 2048
     # When true, StaticFiles serves the built Vite SPA from apps/web/dist.
     serve_web: bool = field(default=True)
 
@@ -50,6 +52,14 @@ def _resolve_path(raw: str | None, repo_root: Path, default: str) -> Path:
     """Resolve a relative path against repo_root so CWD doesn't matter."""
     p = Path(raw if raw else default)
     return repo_root / p if not p.is_absolute() else p
+
+
+def _safe_int(raw: str | None, default: int, minimum: int = 1) -> int:
+    try:
+        value = int(raw) if raw is not None and raw.strip() != "" else default
+    except ValueError:
+        value = default
+    return max(minimum, value)
 
 
 def _resolve_db_url(raw: str | None, repo_root: Path) -> str:
@@ -84,4 +94,6 @@ def load_settings() -> Settings:
         openrouter_app_name=env.get("OPENROUTER_APP_NAME", "Flybase Platform"),
         openrouter_reasoning_effort=env.get("OPENROUTER_REASONING_EFFORT", "medium"),
         openrouter_timeout_seconds=float(env.get("OPENROUTER_TIMEOUT_SECONDS", "45")),
+        openrouter_max_tool_rounds=_safe_int(env.get("OPENROUTER_MAX_TOOL_ROUNDS"), 8),
+        openrouter_max_tokens=_safe_int(env.get("OPENROUTER_MAX_TOKENS"), 2048),
     )

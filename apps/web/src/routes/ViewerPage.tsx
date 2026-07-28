@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/apiClient";
 import type { ViewerSession } from "../lib/types";
 import { AssistantPanel } from "../components/AssistantPanel";
@@ -22,17 +22,20 @@ export function ViewerPage() {
     enabled: !!datasetId,
   });
 
+  const [initialSession, setInitialSession] = useState<ViewerSession | undefined>();
+  const [openError, setOpenError] = useState<Error | null>(null);
   const opened = useRef(false);
-  const open = useMutation({ mutationFn: () => api.openViewerSession(datasetId!) });
 
   useEffect(() => {
     if (datasetId && !opened.current) {
       opened.current = true;
-      open.mutate();
+      api.openViewerSession(datasetId)
+        .then(setInitialSession)
+        .catch(setOpenError);
     }
   }, [datasetId]);
 
-  const sessionId = open.data?.viewer_session_id;
+  const sessionId = initialSession?.viewer_session_id;
   const poll = useQuery({
     queryKey: ["viewer-session", sessionId],
     queryFn: () => api.getViewerSession(sessionId!),
@@ -40,8 +43,9 @@ export function ViewerPage() {
     refetchInterval: (query) => (query.state.data?.status === "ready" ? 8000 : 2000),
   });
 
-  const session = poll.data ?? open.data;
+  const session = poll.data ?? initialSession;
   const ready = session?.status === "ready";
+  const failed = session?.status === "failed";
   const isDryRun = (session?.slurm_id ?? "").startsWith("dryrun-");
 
   return (
@@ -75,12 +79,12 @@ export function ViewerPage() {
       </div>
 
       <div style={{ flex: "1 1 auto", position: "relative" }}>
-        {open.error && (
+        {openError && (
           <Centered>
-            <span style={{ color: "var(--fly-danger)" }}>{String(open.error)}</span>
+            <span style={{ color: "var(--fly-danger)" }}>{String(openError)}</span>
           </Centered>
         )}
-        {!open.error && isDryRun && (
+        {!openError && isDryRun && (
           <Centered>
             <div className="panel stack" style={{ maxWidth: 560 }}>
               <div className="row" style={{ gap: 8 }}>
@@ -94,7 +98,7 @@ export function ViewerPage() {
             </div>
           </Centered>
         )}
-        {!open.error && !isDryRun && !ready && (
+        {!openError && !isDryRun && !ready && !failed && (
           <Centered>
             <div className="stack" style={{ alignItems: "center", gap: 10 }}>
               <div className="muted">Starting the CELLxGENE viewer for this dataset…</div>
@@ -104,7 +108,21 @@ export function ViewerPage() {
             </div>
           </Centered>
         )}
-        {!open.error && !isDryRun && ready && (
+        {!openError && !isDryRun && failed && (
+          <Centered>
+            <div className="panel stack" style={{ maxWidth: 560 }}>
+              <div className="row" style={{ gap: 8 }}>
+                <span className="tag warn">failed</span>
+                <b>Viewer process could not start</b>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                The CELLxGENE viewer process exited unexpectedly. Check that cellxgene is
+                installed and the dataset is valid, then try reopening.
+              </p>
+            </div>
+          </Centered>
+        )}
+        {!openError && !isDryRun && ready && (
           // Live viewer served at ROOT (/cxg/) so cellxgene's relative assets resolve;
           // the platform reverse-proxies them to this dataset's active origin.
           <iframe

@@ -103,6 +103,7 @@ class ViewerMode(StrEnum):
     SLEEK = "sleek"
     NATIVE = "native"
     GATEWAY_DEV = "gateway_dev"
+    MINIMAL = "minimal"
 
 
 class CheckpointMode(StrEnum):

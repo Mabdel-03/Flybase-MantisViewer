@@ -1,0 +1,86 @@
+
+> flybase-web@0.1.0 dev
+> vite
+
+Port 5173 is in use, trying another one...
+Port 5174 is in use, trying another one...
+Port 5175 is in use, trying another one...
+Port 5176 is in use, trying another one...
+Port 5177 is in use, trying another one...
+
+  [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m325[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5178[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2m8:33:22 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:40 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:42 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:44 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:46 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:48 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:50 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:52 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:54 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:56 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:40:58 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:00 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:02 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:04 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:06 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:08 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:10 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:12 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:14 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:16 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:18 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:20 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:22 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:41:24 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/viewer-sessions/vs_01KYMB4TNBZEKWY7AJFNZDT96Z[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)

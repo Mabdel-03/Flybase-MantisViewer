@@ -34,6 +34,10 @@ HOP_BY_HOP_HEADERS = {
 
 class SleekProxyHandler(BaseHTTPRequestHandler):
     server_version = "FlybaseSleekProxy/1.0"
+    # Default BaseHTTPRequestHandler protocol is HTTP/1.0, which closes every
+    # connection after one response. CELLxGENE fetches many assets quickly; use
+    # HTTP/1.1 keep-alive so the platform reverse proxy can reuse connections.
+    protocol_version = "HTTP/1.1"
 
     def do_HEAD(self) -> None:  # noqa: N802 - stdlib hook name
         self._handle()
@@ -366,7 +370,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--minimal-data-dir", default="")
     parser.add_argument("--default-color", default="cell_type_v2")
     parser.add_argument("--default-layout", default="X_umap")
-    parser.add_argument("--ui-profile", choices=["minimal", "sleek", "full"], default="minimal")
+    parser.add_argument("--ui-profile", choices=["minimal", "sleek", "full"], default="sleek")
     parser.add_argument("--metadata-profile", choices=["sleek", "full"], default="sleek")
     parser.add_argument(
         "--primary-fields",

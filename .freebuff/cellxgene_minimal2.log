@@ -1,0 +1,8 @@
+[cellxgene] Starting the CLI...
+[cellxgene] Warning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead. 
+[cellxgene] Loading data from minimal_test.h5ad.
+[cellxgene] Warning: Use obsm (e.g. `k in adata.obsm` or `adata.obsm.keys() | {'u'}`) instead of AnnData.obsm_keys, AnnData.obsm_keys is deprecated and will be removed in the future. 
+[cellxgene] Launching! Please go to http://127.0.0.1:5021 in your browser.
+[cellxgene] Type CTRL-C at any time to exit.
+[cellxgene] Warning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead. 
+[cellxgene] Warning: Use uns (e.g. `k in adata.uns` or `sorted(adata.uns)`) instead of AnnData.uns_keys, AnnData.uns_keys is deprecated and will be removed in the future. 

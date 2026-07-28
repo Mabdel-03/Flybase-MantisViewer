@@ -24,6 +24,11 @@ from fastapi.responses import StreamingResponse
 # cellxgene / sleek-proxy root path prefixes that must reach the viewer origin.
 VIEWER_ROOT_PREFIXES = ("api/v0.2", "static", "flybase-ui")
 
+# Shared async HTTP client for viewer proxying. A single client reuses
+# connections (crucial on Windows where ephemeral-port exhaustion causes
+# httpx.ReadError) and avoids the cost of spinning one up per asset request.
+_proxy_client = httpx.AsyncClient(timeout=httpx.Timeout(600.0), follow_redirects=False)
+
 # Hop-by-hop headers not forwarded (RFC 7230).
 _HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -72,13 +77,16 @@ async def forward_to_origin(request: Request, path: str) -> Response:
     url = f"{av.origin}/{path.lstrip('/')}"
     fwd_headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP}
     body = await request.body()
+    # Avoid sending `Content-Length: 0` on bodiless methods. Some upstream
+    # servers (and urllib.request in the sleek proxy) treat a GET with a body
+    # as malformed and close the socket, which surfaces as httpx.ReadError.
+    content = None if request.method in {"GET", "HEAD"} else body
 
-    client = httpx.AsyncClient(timeout=httpx.Timeout(600.0), follow_redirects=False)
-    req = client.build_request(
+    req = _proxy_client.build_request(
         request.method, url, headers=fwd_headers,
-        params=request.query_params, content=body,
+        params=request.query_params, content=content,
     )
-    upstream = await client.send(req, stream=True)
+    upstream = await _proxy_client.send(req, stream=True)
     resp_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP}
 
     async def body_iter():
@@ -87,7 +95,6 @@ async def forward_to_origin(request: Request, path: str) -> Response:
                 yield chunk
         finally:
             await upstream.aclose()
-            await client.aclose()
 
     return StreamingResponse(
         body_iter(), status_code=upstream.status_code, headers=resp_headers,
