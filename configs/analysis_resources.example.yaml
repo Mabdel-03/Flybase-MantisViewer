@@ -36,6 +36,25 @@ resources:
     local_path: /admin/resources/dm6-cistarget-manifest.json
     expected_sha256: REPLACE_WITH_SHA256
 
+  # Optional resources used by the co-scientist's formal enrichment and
+  # communication screens. Gene-set files are tabular with set/gene columns;
+  # interaction files use ligand/receptor columns.
+  - name: Drosophila FlyBase pathway gene sets
+    kind: gene_sets
+    organism: drosophila
+    gene_id_namespace: symbol
+    version: "flybase-pathways-YYYY-MM"
+    local_path: /admin/resources/drosophila_gene_sets.tsv
+    expected_sha256: REPLACE_WITH_SHA256
+
+  - name: Drosophila ligand receptor network
+    kind: ligand_receptor
+    organism: drosophila
+    gene_id_namespace: symbol
+    version: "flybase-lr-YYYY-MM"
+    local_path: /admin/resources/drosophila_ligand_receptor.tsv
+    expected_sha256: REPLACE_WITH_SHA256
+
 # A cisTarget manifest is JSON with this shape. Every referenced file is checked
 # at registration and its computed checksum is stored in the database.
 # {

@@ -1,8 +1,8 @@
 # Flybase platform developer commands (Build_Plan §29).
-# `conda activate` does not switch python here (~/.bashrc pins another env on
-# PATH), so we invoke the API/SDK env by ABSOLUTE path. Override with `make PY=...`.
-PY ?= /orcd/data/lhtsai/001/om2/mabdel03/conda_envs/flybase-api/bin/python
-ALEMBIC ?= /orcd/data/lhtsai/001/om2/mabdel03/conda_envs/flybase-api/bin/alembic
+# Use the active environment by default; HPC users can still pin the exact
+# interpreter with `make PY=/path/to/python ALEMBIC=/path/to/alembic`.
+PY ?= python
+ALEMBIC ?= alembic
 
 .PHONY: help install sdk-test api-test test validate gen-schemas gen-types db-upgrade seed-dev
 

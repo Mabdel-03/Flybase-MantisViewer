@@ -39,6 +39,13 @@
   const MISSING_CODE = 65535;
   const MAX_DEVICE_PIXEL_RATIO = 2;
 
+  // Cell selection (Shift+drag box select)
+  let selectedIndices = new Set();
+  let isSelecting = false;
+  let selectBoxStart = null;
+  let selectBox = null;
+  let highlightActive = false;
+
   let schema = null;
   let xy = null;
   let nObs = 0;
@@ -450,18 +457,38 @@
     appliedFilters.forEach((filter, field) => {
       filters[field] = { mode: filter.mode, values: Array.from(filter.values) };
     });
-    window.parent.postMessage({
-      type: "flybase-map-context",
-      context: {
-        renderer: customRendererActive() ? "fast_explorer" : "native_cellxgene",
-        n_obs: nObs,
+    const context = {
+      renderer: customRendererActive() ? "fast_explorer" : "native_cellxgene",
+      n_obs: nObs,
+      visible_count: visibleCount,
+      stain_field: activeStainField,
+      subset_field: activeSubsetField,
+      filters,
+      camera: { zoom: camera.zoom, pan_x: camera.panX, pan_y: camera.panY },
+    };
+    if (selectedIndices.size > 0) {
+      const labelMeta = fields.get(activeStainField);
+      const summary = {};
+      if (labelMeta) {
+        for (const idx of selectedIndices) {
+          const code = labelMeta.codes[idx];
+          if (code !== MISSING_CODE) {
+            const cat = labelMeta.categories[code];
+            summary[cat] = (summary[cat] || 0) + 1;
+          }
+        }
+      }
+      const topTypes = Object.entries(summary)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([name, count]) => ({ name, count }));
+      context.selection = {
+        total_selected: selectedIndices.size,
         visible_count: visibleCount,
-        stain_field: activeStainField,
-        subset_field: activeSubsetField,
-        filters,
-        camera: { zoom: camera.zoom, pan_x: camera.panX, pan_y: camera.panY },
-      },
-    }, window.location.origin);
+        cell_types: topTypes,
+      };
+    }
+    window.parent.postMessage({ type: "flybase-map-context", context }, window.location.origin);
   }
 
   function emitMapActionResult(action, status, detail) {
@@ -604,11 +631,56 @@
       appliedFilters.set(field, { mode, values: new Set(values) });
       draftFilters = cloneFilters(appliedFilters);
       activeSubsetField = field;
+      clearSelection();
       syncEditorFromDraft(true);
       updateDirtyState();
       rebuildRenderBuffers();
       renderToolbar();
       emitMapActionResult(action.type, "applied", `Subset applied to ${fieldLabel(field)}.`);
+      return;
+    }
+    if (action.type === "zoom_to_cells") {
+      if (selectedIndices.size === 0) {
+        emitMapActionResult(action.type, "unsupported", "No cells selected. Select cells first with Shift+drag.");
+        return;
+      }
+      zoomToSelection();
+      emitMapActionResult(action.type, "applied", `Zoomed to ${selectedIndices.size} selected cell(s).`);
+      return;
+    }
+    if (action.type === "highlight_subset") {
+      if (action.field && availableSubsetFields().includes(action.field) && Array.isArray(action.values)) {
+        appliedFilters.set(action.field, { mode: "include", values: new Set(action.values.map(String)) });
+        draftFilters = cloneFilters(appliedFilters);
+        clearSelection();
+        syncEditorFromDraft(true);
+        updateDirtyState();
+        rebuildRenderBuffers();
+        renderToolbar();
+        emitMapActionResult(action.type, "applied", `Highlighted ${action.values.length} value(s) in ${fieldLabel(action.field)}.`);
+      } else {
+        highlightActive = !highlightActive;
+        rebuildRenderBuffers();
+        emitMapActionResult(action.type, "applied", highlightActive ? "Selection highlighted." : "Highlight cleared.");
+      }
+      return;
+    }
+    if (action.type === "clear_selection") {
+      clearSelection();
+      emitMapActionResult(action.type, "applied", "Selection cleared.");
+      return;
+    }
+    if (action.type === "create_bag_from_selection") {
+      if (selectedIndices.size === 0) {
+        emitMapActionResult(action.type, "unsupported", "No cells selected.");
+        return;
+      }
+      if (!window.parent || window.parent === window) return;
+      window.parent.postMessage({
+        type: "flybase-create-bag-from-selection",
+        selection: { total_selected: selectedIndices.size },
+      }, window.location.origin);
+      emitMapActionResult(action.type, "applied", `Bag creation requested for ${selectedIndices.size} cells.`);
       return;
     }
     emitMapActionResult(action.type || "unknown", "unsupported", "This viewer does not support that action yet.");
@@ -627,12 +699,14 @@
       '<div class="flybase-label-layer" aria-hidden="true"></div>',
       '<div class="flybase-umap-status">Loading UMAP</div>',
       '<div class="flybase-tooltip" role="tooltip" style="display:none"></div>',
+      '<div class="flybase-selection-box" style="display:none;position:absolute;border:1px solid rgba(0,184,148,0.7);background:rgba(0,184,148,0.08);pointer-events:none;z-index:10"></div>',
     ].join("");
     document.body.appendChild(host);
     canvas = host.querySelector(".flybase-umap-canvas");
     labelLayer = host.querySelector(".flybase-label-layer");
     statusNode = host.querySelector(".flybase-umap-status");
     tooltip = host.querySelector(".flybase-tooltip");
+    selectBox = host.querySelector(".flybase-selection-box");
     installCanvasHandlers();
     return host;
   }
@@ -671,6 +745,11 @@
       "</div>",
       "</div>",
       '<button type="button" class="flybase-label-toggle" aria-pressed="false" title="Show cell type labels">Labels</button>',
+      '<div class="flybase-zoom-controls" role="group" aria-label="UMAP zoom controls">',
+      '<button type="button" class="flybase-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>',
+      '<button type="button" class="flybase-zoom-reset" title="Reset view" aria-label="Reset view">Fit</button>',
+      '<button type="button" class="flybase-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>',
+      '</div>',
       '<button type="button" class="flybase-advanced-toggle" aria-pressed="false"',
       ' title="Open the full CELLxGENE viewer: search genes, switch embeddings, run differential expression">',
       "Full viewer</button>",
@@ -749,6 +828,9 @@
       renderLabels();
       renderToolbar();
     });
+    toolbar.querySelector(".flybase-zoom-out").addEventListener("click", () => zoomAtClip(1 / 1.35));
+    toolbar.querySelector(".flybase-zoom-in").addEventListener("click", () => zoomAtClip(1.35));
+    toolbar.querySelector(".flybase-zoom-reset").addEventListener("click", resetCamera);
     toolbar.querySelector(".flybase-advanced-toggle").addEventListener("click", () => {
       advancedOpen = !advancedOpen;
       setupDocument();
@@ -942,8 +1024,14 @@
       varying vec4 v_color;
       void main() {
         vec2 delta = gl_PointCoord - vec2(0.5, 0.5);
-        if (dot(delta, delta) > 0.25) discard;
-        gl_FragColor = v_color;
+        float dist2 = dot(delta, delta);
+        if (dist2 > 0.25) discard;
+        // Soft feathered edge: alpha ramps from 1.0 at centre to 0.0 at the
+        // circle boundary.  Combined with standard alpha blending, overlapping
+        // points in dense clusters naturally saturate into solid colour while
+        // isolated points stay semi-transparent and crisp.
+        float edge = 1.0 - smoothstep(0.12, 0.25, dist2);
+        gl_FragColor = vec4(v_color.rgb, v_color.a * edge * 0.50);
       }
     `;
     const vertexShader = compileShader(gl.VERTEX_SHADER, vertexSource);
@@ -1143,10 +1231,19 @@
       const color = code === MISSING_CODE
         ? [135, 143, 151, 120]
         : (stainMeta.colors[code] || parseColor("", code));
-      colors[offset * 4] = color[0];
-      colors[offset * 4 + 1] = color[1];
-      colors[offset * 4 + 2] = color[2];
-      colors[offset * 4 + 3] = color[3];
+      if (highlightActive && selectedIndices.size > 0 && !selectedIndices.has(i)) {
+        // Desaturate unselected cells
+        const gray = Math.round(color[0] * 0.21 + color[1] * 0.72 + color[2] * 0.07);
+        colors[offset * 4] = Math.round(gray * 0.7 + 15);
+        colors[offset * 4 + 1] = Math.round(gray * 0.7 + 15);
+        colors[offset * 4 + 2] = Math.round(gray * 0.7 + 15);
+        colors[offset * 4 + 3] = 100;
+      } else {
+        colors[offset * 4] = color[0];
+        colors[offset * 4 + 1] = color[1];
+        colors[offset * 4 + 2] = color[2];
+        colors[offset * 4 + 3] = color[3];
+      }
       if (labelMeta && labelSums) {
         const labelCode = labelMeta.codes[i];
         if (labelCode !== MISSING_CODE) {
@@ -1182,6 +1279,107 @@
     emitMapContext();
   }
 
+  function zoomAtClip(factor, anchor = { x: 0, y: 0 }) {
+    const oldZoom = camera.zoom;
+    const nextZoom = Math.max(0.35, Math.min(40, oldZoom * factor));
+    camera.panX = anchor.x - (anchor.x - camera.panX) * (nextZoom / oldZoom);
+    camera.panY = anchor.y - (anchor.y - camera.panY) * (nextZoom / oldZoom);
+    camera.zoom = nextZoom;
+    scheduleDraw();
+    emitMapContext();
+  }
+
+  // ---- cell selection helpers ----
+
+  function clearSelection() {
+    selectedIndices = new Set();
+    highlightActive = false;
+    if (selectBox) selectBox.style.display = "none";
+    emitCellSelection();
+    scheduleDraw();
+  }
+
+  function emitCellSelection() {
+    if (!window.parent || window.parent === window) return;
+    if (selectedIndices.size === 0) {
+      window.parent.postMessage({ type: "flybase-cells-cleared" }, window.location.origin);
+      return;
+    }
+    // Build cell-type summary from the selected cells using the active label/stain field
+    const labelMeta = fields.get(activeStainField);
+    const summary = {};
+    if (labelMeta) {
+      for (const idx of selectedIndices) {
+        const code = labelMeta.codes[idx];
+        if (code !== MISSING_CODE) {
+          const cat = labelMeta.categories[code];
+          summary[cat] = (summary[cat] || 0) + 1;
+        }
+      }
+    }
+    const topTypes = Object.entries(summary)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([name, count]) => ({ name, count }));
+    window.parent.postMessage({
+      type: "flybase-cells-selected",
+      selection: {
+        total_selected: selectedIndices.size,
+        total_visible: visibleCount,
+        cell_types: topTypes,
+      },
+    }, window.location.origin);
+  }
+
+  function zoomToSelection() {
+    if (!xy || !selectedIndices.size || !canvas) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const idx of selectedIndices) {
+      minX = Math.min(minX, xy[idx * 2]);
+      minY = Math.min(minY, xy[idx * 2 + 1]);
+      maxX = Math.max(maxX, xy[idx * 2]);
+      maxY = Math.max(maxY, xy[idx * 2 + 1]);
+    }
+    const rect = canvas.getBoundingClientRect();
+    const minDim = Math.min(rect.width, rect.height);
+    const fitX = (2 * minDim * 0.92) / rect.width;
+    const fitY = (2 * minDim * 0.92) / rect.height;
+    const pad = 0.1;
+    const rangeX = (maxX - minX) || 0.01;
+    const rangeY = (maxY - minY) || 0.01;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    camera.zoom = Math.max(0.35, Math.min(40, Math.min(1 / (rangeX + pad), 1 / (rangeY + pad)) * 0.85));
+    camera.panX = -(centerX - 0.5) * fitX * camera.zoom;
+    camera.panY = -(centerY - 0.5) * fitY * camera.zoom;
+    scheduleDraw();
+    emitMapContext();
+  }
+
+  function findCellsInBox(x1, y1, x2, y2) {
+    if (!canvas || !xy || !nObs) return new Set();
+    const rect = canvas.getBoundingClientRect();
+    const minDim = Math.min(rect.width, rect.height);
+    const fitX = (2 * minDim * 0.92) / rect.width;
+    const fitY = (2 * minDim * 0.92) / rect.height;
+    const left = Math.min(x1, x2), right = Math.max(x1, x2);
+    const top = Math.min(y1, y2), bottom = Math.max(y1, y2);
+    const screenToDataX = (sx) => ((sx - rect.left) / rect.width * 2 - 1 - camera.panX) / (camera.zoom * fitX) + 0.5;
+    const screenToDataY = (sy) => 0.5 - (((1 - (sy - rect.top) / rect.height * 2) - camera.panY) / (camera.zoom * fitY));
+    const dataLeft = screenToDataX(left), dataRight = screenToDataX(right);
+    const dataTop = screenToDataY(top), dataBottom = screenToDataY(bottom);
+    const predicates = buildFilterPredicates();
+    const result = new Set();
+    for (let i = 0; i < nObs; i += 1) {
+      if (!passesPredicates(i, predicates)) continue;
+      const x = xy[i * 2], y = xy[i * 2 + 1];
+      if (x >= dataLeft && x <= dataRight && y >= dataTop && y <= dataBottom) result.add(i);
+    }
+    return result;
+  }
+
+  // ---- canvas interaction ----
+
   function clipPointFromEvent(event) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -1193,12 +1391,39 @@
   function installCanvasHandlers() {
     if (!canvas) return;
     canvas.addEventListener("pointerdown", (event) => {
+      if (event.shiftKey) {
+        // Shift+drag = box selection
+        isSelecting = true;
+        if (selectBox) {
+          selectBox.style.display = "block";
+          selectBox.style.left = event.clientX + "px";
+          selectBox.style.top = event.clientY + "px";
+          selectBox.style.width = "0px";
+          selectBox.style.height = "0px";
+        }
+        selectBoxStart = { x: event.clientX, y: event.clientY };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       dragging = true;
       dragX = event.clientX;
       dragY = event.clientY;
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
+      if (isSelecting && selectBoxStart) {
+        if (selectBox) {
+          const left = Math.min(event.clientX, selectBoxStart.x);
+          const top = Math.min(event.clientY, selectBoxStart.y);
+          const w = Math.abs(event.clientX - selectBoxStart.x);
+          const h = Math.abs(event.clientY - selectBoxStart.y);
+          selectBox.style.left = left + "px";
+          selectBox.style.top = top + "px";
+          selectBox.style.width = w + "px";
+          selectBox.style.height = h + "px";
+        }
+        return;
+      }
       if (!dragging) {
         emitHover(event);
         return;
@@ -1213,7 +1438,23 @@
       scheduleDraw();
     });
     canvas.addEventListener("pointerup", (event) => {
-      dragging = false;
+      if (isSelecting && selectBoxStart) {
+        isSelecting = false;
+        if (selectBox) selectBox.style.display = "none";
+        const cells = findCellsInBox(selectBoxStart.x, selectBoxStart.y, event.clientX, event.clientY);
+        if (cells.size > 0) {
+          selectedIndices = cells;
+          highlightActive = true;
+        } else {
+          selectedIndices = new Set();
+          highlightActive = false;
+        }
+        selectBoxStart = null;
+        emitCellSelection();
+        rebuildRenderBuffers();
+      } else {
+        dragging = false;
+      }
       try {
         canvas.releasePointerCapture(event.pointerId);
       } catch (_) {
@@ -1222,21 +1463,22 @@
     });
     canvas.addEventListener("pointercancel", () => {
       dragging = false;
+      isSelecting = false;
+      selectBoxStart = null;
+      if (selectBox) selectBox.style.display = "none";
     });
     canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
-      const oldZoom = camera.zoom;
-      const nextZoom = Math.max(1e-12, oldZoom * Math.exp(-event.deltaY * 0.0012));
       const mouse = clipPointFromEvent(event);
-      camera.panX = mouse.x - (mouse.x - camera.panX) * (nextZoom / oldZoom);
-      camera.panY = mouse.y - (mouse.y - camera.panY) * (nextZoom / oldZoom);
-      camera.zoom = nextZoom;
-      scheduleDraw();
+      zoomAtClip(Math.exp(-event.deltaY * 0.0012), mouse);
     }, { passive: false });
     canvas.addEventListener("click", (event) => {
+      // Ignore clicks that end a selection
+      if (selectBoxStart) return;
       const result = findNearestDataPoint(event);
       if (!result || result.screenDist > 12) {
         pinnedCell = null;
+        clearSelection();
         if (tooltip) tooltip.style.display = "none";
         return;
       }
@@ -1250,6 +1492,9 @@
     });
     canvas.addEventListener("dblclick", resetCamera);
     window.addEventListener("resize", scheduleDraw);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") clearSelection();
+    });
   }
 
   function showFallbackBanner(message) {

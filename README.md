@@ -12,7 +12,7 @@ the atlas it serves is produced by the sibling `0 - Data Prep` stage.
 > **🚧 Platform rebuild in progress (branch `processing_v0`).** This repo is being
 > rebuilt into a two-part platform — the viewer below *plus* a dataset-agnostic
 > **processing** system (upload → plan → HPC-execute → annotate → register → view).
-> The build specification is [`Build_Plan.md`](Build_Plan.md); the phased plan and
+> The build specification is [`PlatformV0_Plan.md`](PlatformV0_Plan.md); the phased plan and
 > rationale are tracked separately. The existing `Serving/` viewer stack documented
 > here is **preserved and wrapped**, not replaced. New code lives under
 > `apps/` (FastAPI + React), `packages/` (SDK, HPC, viewer, shared), `configs/`

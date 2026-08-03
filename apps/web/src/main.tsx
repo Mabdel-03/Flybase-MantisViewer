@@ -6,7 +6,7 @@ import { App } from "./app/App";
 import "./styles/tokens.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { retry: 2, retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000), refetchOnWindowFocus: false } },
 });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

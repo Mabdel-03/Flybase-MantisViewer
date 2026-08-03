@@ -20,6 +20,12 @@ def _find_cellxgene() -> list[str]:
 
     Tries multiple discovery strategies so the launcher works across different
     Windows Python installations (pip, conda, venv, global).
+
+    Note: cellxgene is typically installed as a bundled .exe (not a Python
+    module), so ``python -m cellxgene`` is only tried when the .exe is not
+    found on PATH. The FlatBuffers bytearray->bytes patch
+    (``Serving/flybase_cellxgene.py``) is only effective when cellxgene runs
+    as a Python module — but most Windows installs use the bundled .exe.
     """
     # 1. shutil.which — finds cellxgene.exe on PATH (pip global/user installs).
     exe = shutil.which("cellxgene")
@@ -89,7 +95,7 @@ def main() -> int:
     ]
     # Ensure the cellxgene FBS bytes patch is on PYTHONPATH so the layout/data
     # endpoints return valid bytes instead of bytearray (flatbuffers compatibility).
-    serving_dir = str(Path(__file__).resolve().parents[2] / "Serving")
+    serving_dir = str(repo_root / "Serving")
     env = dict(os.environ)
     if env.get("PYTHONPATH"):
         env["PYTHONPATH"] = f"{serving_dir}{os.pathsep}{env['PYTHONPATH']}"

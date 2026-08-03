@@ -49,8 +49,13 @@ def _read_h5ad_header(path: Path) -> dict:
                 shape = (None, None)
             out["n_obs"], out["n_vars"] = (shape + (None, None))[:2]
         for grp, key in [("obs", "obs_keys"), ("var", "var_keys")]:
-            if grp in f and isinstance(f[grp], h5py.Group):
-                out[key] = [k for k in f[grp].keys() if not k.startswith("_")]
+            if grp not in f:
+                continue
+            node = f[grp]
+            if isinstance(node, h5py.Group):
+                out[key] = [k for k in node.keys() if not k.startswith("_")]
+            elif isinstance(node, h5py.Dataset) and node.dtype.names is not None:
+                out[key] = [n for n in node.dtype.names if not n.startswith("_")]
         if "layers" in f and isinstance(f["layers"], h5py.Group):
             out["layers"] = list(f["layers"].keys())
         if "obsm" in f and isinstance(f["obsm"], h5py.Group):
@@ -130,6 +135,128 @@ def _sniff_file(path: Path, root: Path) -> DetectedFile:
         return DetectedFile(relative_path=rel, kind_guess=kind, size_bytes=size, detail={"header": first[:200]})
 
     return DetectedFile(relative_path=rel, kind_guess="unknown", size_bytes=size)
+
+
+def _pick_cell_type_key(obs_keys: list[str]) -> str | None:
+    """Score obs columns and return the one that looks most like a cell-type label.
+
+    Matches by substring rather than exact name so that columns like
+    ``cell_type_v2``, ``free_annotation``, ``cluster_labels``,
+    ``author_cell_type`` are still recognised.
+    """
+    best: tuple[int, str] = (0, "")
+    for key in obs_keys:
+        k = key.lower()
+        score = 0
+        if "cell" in k and ("type" in k or "annot" in k):
+            score += 4
+        if "annot" in k:
+            score += 3
+        if "cluster" in k:
+            score += 3
+        if "label" in k:
+            score += 2
+        if "ident" in k:
+            score += 1
+        if "class" in k:
+            score += 1
+        if "subclass" in k or "subtype" in k:
+            score += 1
+        if "population" in k or k == "pop":
+            score += 1
+        if "lineage" in k:
+            score += 1
+        if "free" in k or "manual" in k or "author" in k:
+            score += 1
+        if score > best[0]:
+            best = (score, key)
+    return best[1] if best[0] > 0 else None
+
+
+def _ranked_cell_type_keys(obs_keys: list[str]) -> list[tuple[int, str]]:
+    """Return all candidate cell-type columns sorted by score descending."""
+    scored: list[tuple[int, str]] = []
+    for key in obs_keys:
+        k = key.lower()
+        score = 0
+        if "cell" in k and ("type" in k or "annot" in k):
+            score += 4
+        if "annot" in k:
+            score += 3
+        if "cluster" in k:
+            score += 3
+        if "label" in k:
+            score += 2
+        if "ident" in k:
+            score += 1
+        if "class" in k:
+            score += 1
+        if "subclass" in k or "subtype" in k:
+            score += 1
+        if "population" in k or k == "pop":
+            score += 1
+        if "lineage" in k:
+            score += 1
+        if "free" in k or "manual" in k or "author" in k:
+            score += 1
+        if score > 0:
+            scored.append((score, key))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return scored
+
+
+def _auto_generate_markers(
+    h5ad_path: Path,
+    cell_type_key: str,
+    output_dir: Path,
+    top_n: int = 10,
+) -> Path:
+    """Run rank_genes_groups on an h5ad and write a marker TSV.
+
+    Called by ``inspect_upload`` when the upload lacks a marker file but the
+    h5ad has cell-type labels in ``obs``.  Returns the path of the generated
+    TSV so the caller can add it to the detected-files list.
+    Groups with fewer than 2 cells are silently skipped (wilcoxon requires
+    at least 2 observations per group).
+    """
+    import pandas as pd
+
+    import scanpy as sc
+
+    adata = sc.read_h5ad(str(h5ad_path))
+    if cell_type_key not in adata.obs:
+        raise ValueError(f"column {cell_type_key!r} not found in obs")
+
+    counts = adata.obs[cell_type_key].value_counts()
+    singletons = counts[counts < 2].index.tolist()
+    if singletons:
+        adata = adata[~adata.obs[cell_type_key].isin(singletons)].copy()
+        if adata.n_obs == 0 or adata.obs[cell_type_key].nunique() < 2:
+            raise ValueError(
+                f"fewer than 2 cells per group remain after removing "
+                f"groups with <2 cells ({len(singletons)} groups removed)"
+            )
+
+    sc.tl.rank_genes_groups(adata, groupby=cell_type_key, method="wilcoxon")
+    result = adata.uns["rank_genes_groups"]
+    groups: list[str] = list(result["names"].dtype.names)
+
+    records: list[dict[str, object]] = []
+    for group in groups:
+        for i in range(min(top_n, len(result["names"][group]))):
+            records.append({
+                "cell_type": group,
+                "gene": str(result["names"][group][i]),
+                "gene_id_namespace": "symbol",
+                "direction": "positive",
+                "weight": round(float(result["scores"][group][i]), 4),
+                "source": "auto_generated_rank_genes_groups",
+            })
+
+    df = pd.DataFrame(records)
+    out = output_dir / f"{h5ad_path.stem}_auto_markers.tsv"
+    df.to_csv(out, index=False, sep="\t")
+    return out
 
 
 def inspect_upload(upload_dir: str | Path) -> UploadInspection:
@@ -213,6 +340,32 @@ def inspect_upload(upload_dir: str | Path) -> UploadInspection:
         report.errors.append(
             f"no recognized input (fastq/h5/h5ad) found; detected kinds: {sorted(kinds)}"
         )
+
+    # §10.1a auto-generate markers from h5ad cell-type labels when missing.
+    if not markers and report.input_kind == InputKind.H5AD_PROCESSED and h5ads:
+        h = h5ads[0]
+        h5ad_path = root if root.is_file() else root / str(h.relative_path)
+        output_dir = root.parent if root.is_file() else root
+        obs_keys = h.detail.get("obs_keys", [])
+        for _score, cell_type_key in _ranked_cell_type_keys(obs_keys):
+            try:
+                marker_path = _auto_generate_markers(
+                    h5ad_path, cell_type_key, output_dir
+                )
+                mf = _sniff_file(marker_path, root)
+                report.detected_files.append(mf)
+                markers.append(mf)
+                report.requires_user_fields = [
+                    f for f in report.requires_user_fields if f != "marker_file_id"
+                ]
+                report.warnings.append(
+                    f"auto-generated marker file from obs column '{cell_type_key}'"
+                )
+                break
+            except Exception as exc:
+                report.warnings.append(
+                    f"could not auto-generate markers from '{cell_type_key}': {exc}"
+                )
 
     if not markers and report.input_kind is not InputKind.UNKNOWN:
         report.warnings.append("no marker file detected in upload; one must be supplied for annotation")

@@ -52,3 +52,6 @@ apps/web/playwright-report/
 htmlcov/
 flybase.db-wal
 flybase.db-shm
+*.db-wal
+*.db-shm
+.freebuff/

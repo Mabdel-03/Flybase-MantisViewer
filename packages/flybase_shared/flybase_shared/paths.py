@@ -71,8 +71,22 @@ def paths_env() -> dict[str, str]:
 
 
 def data_root() -> Path:
-    """The space-free root under which all runtime artifacts are written."""
-    return Path(paths_env().get("FLYBASE_DATA_ROOT", DEFAULT_DATA_ROOT))
+    """The space-free root under which all runtime artifacts are written.
+
+    Relative values (e.g. ``./data`` in local dev) are resolved against the
+    project root so every caller — regardless of CWD — gets the same absolute
+    directory.  Absolute values (typical on the cluster — scratch paths set
+    via the umbrella ``config/paths.sh``) are returned as-is.
+    """
+    root = Path(paths_env().get("FLYBASE_DATA_ROOT", DEFAULT_DATA_ROOT))
+    if not root.is_absolute():
+        # Resolve relative paths against the project root, exactly as
+        # config.py's _resolve_path does.  __file__ is
+        #   packages/flybase_shared/flybase_shared/paths.py
+        # so parents[3] is the project root.
+        project_root = Path(__file__).resolve().parents[3]
+        root = (project_root / root).resolve()
+    return root
 
 
 def assert_space_free(*paths: os.PathLike[str] | str) -> None:

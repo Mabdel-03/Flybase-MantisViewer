@@ -35,7 +35,20 @@ from ..models.db_models import (
     Dataset,
     MetadataAttachment,
 )
-from .dataset_service import ensure_analysis_profile
+from .dataset_service import _resolve_data_path, ensure_analysis_profile
+
+
+def _extract_findings_on_completion(run: AnalysisRun) -> None:
+    """After an analysis run succeeds, extract structured findings into the scientific state."""
+    try:
+        from sqlmodel import Session as SqlSession
+        from ..db import get_engine
+        from .scientific_state import extract_findings_from_analysis
+
+        with SqlSession(get_engine()) as s:
+            extract_findings_from_analysis(s, run, run.project_id)
+    except Exception:
+        pass  # findings extraction is best-effort; never block analysis completion
 
 
 TERMINAL = {"succeeded", "failed", "canceled"}
@@ -143,7 +156,11 @@ def preflight(
     report = design_preflight(
         spec,
         profile,
-        h5ad_path=dataset.analysis_h5ad_artifact_id or "",
+        h5ad_path=(
+            _resolve_data_path(dataset.analysis_h5ad_artifact_id)
+            if dataset.analysis_h5ad_artifact_id
+            else ""
+        ),
         metadata_path=attachment.path if attachment else None,
         metadata_profile=attachment.profile if attachment else None,
     )
@@ -328,7 +345,7 @@ def _worker_command(
         "--spec",
         str(spec_path),
         "--h5ad",
-        str(dataset.analysis_h5ad_artifact_id),
+        _resolve_data_path(dataset.analysis_h5ad_artifact_id),
         "--output",
         str(output),
     ]
@@ -578,6 +595,8 @@ def _finish_run(run_id: str) -> None:
             stage="results",
             payload=run.result_summary,
         )
+        # Auto-extract findings into scientific state
+        _extract_findings_on_completion(run)
 
 
 def _mark_failed(run_id: str, summary: str, detail: str | None = None) -> None:

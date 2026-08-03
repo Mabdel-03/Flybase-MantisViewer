@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session, select
@@ -29,6 +30,30 @@ def public_analysis_profile(profile: dict) -> dict:
     return {key: value for key, value in profile.items() if key != "path"}
 
 
+def _resolve_data_path(raw: str) -> str:
+    """Resolve a relative artifact path to an absolute, existing file.
+
+    Uses the same two-candidate resolution as viewer_service._resolve_artifact_path:
+    data_root-relative first, then data_root.parent-relative (handles paths stored
+    with ``data/`` prefix from subprocess CWD).  Falls back to ``Path.resolve()``.
+    """
+    p = Path(raw)
+    if p.is_absolute():
+        return str(p.resolve())
+    try:
+        from ..config import load_settings
+        dr = load_settings().data_root
+        resolved = (dr / p).resolve()
+        if resolved.exists():
+            return str(resolved)
+        resolved = (dr.parent / p).resolve()
+        if resolved.exists():
+            return str(resolved)
+    except Exception:
+        pass
+    return str(p.resolve())
+
+
 def build_analysis_profile(path: str | None, *, organism: str) -> dict:
     if not path:
         return {
@@ -43,7 +68,8 @@ def build_analysis_profile(path: str | None, *, organism: str) -> dict:
     try:
         from flybase_analysis_sdk.profiling import profile_h5ad
 
-        return profile_h5ad(path, organism=organism)
+        resolved = _resolve_data_path(path)
+        return profile_h5ad(resolved, organism=organism)
     except Exception as exc:  # noqa: BLE001
         return {
             "analysis_h5ad_available": False,

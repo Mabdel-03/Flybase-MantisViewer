@@ -113,8 +113,35 @@ def create_resource(
             resource_metadata["tf_list"] = normalized[-2]
             resource_metadata["motif_annotation"] = normalized[-1]
             resource_metadata["checksums"] = checksums
+        elif kind in {"gene_sets", "gene_set", "pathway", "go", "ligand_receptor", "ligand-receptor", "cell_communication"}:
+            import pandas as pd
+
+            if kind in {"gene_sets", "gene_set", "pathway", "go"}:
+                if destination.suffix.lower() == ".gmt":
+                    rows = [line.split("\t") for line in destination.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+                    if not any(len(row) >= 3 and row[0].strip() and any(item.strip() for item in row[2:]) for row in rows):
+                        raise ValueError("GMT gene-set resource must contain set name, description, and at least one gene per line")
+                    resource_metadata.update({"set_count": sum(1 for row in rows if len(row) >= 3), "row_count": sum(max(0, len(row) - 2) for row in rows)})
+                elif destination.suffix.lower() == ".json":
+                    document = json.loads(destination.read_text(encoding="utf-8"))
+                    document = document.get("gene_sets", document) if isinstance(document, dict) else {}
+                    if not isinstance(document, dict) or not any(isinstance(genes, list) and genes for genes in document.values()):
+                        raise ValueError("JSON gene-set resource must map set names to non-empty gene arrays")
+                    resource_metadata.update({"set_count": len(document), "row_count": sum(len(genes) for genes in document.values() if isinstance(genes, list))})
+                else:
+                    frame = pd.read_csv(destination, sep=None, engine="python")
+                    columns = {str(column).casefold() for column in frame.columns}
+                    if not (({"set", "gene"} <= columns) or ({"gene_set", "gene"} <= columns) or ({"pathway", "gene"} <= columns) or ({"term", "gene"} <= columns)):
+                        raise ValueError("gene-set resource needs set/gene, gene_set/gene, pathway/gene, or term/gene columns")
+                    resource_metadata.update({"set_count": int(frame.iloc[:, 0].nunique()), "row_count": len(frame)})
+            else:
+                frame = pd.read_csv(destination, sep=None, engine="python")
+                columns = {str(column).casefold() for column in frame.columns}
+                if not (({"ligand", "receptor"} <= columns) or ({"source", "target"} <= columns)):
+                    raise ValueError("ligand-receptor resource needs ligand/receptor or source/target columns")
+                resource_metadata.update({"interaction_count": len(frame)})
         else:
-            raise ValueError("resource kind must be tf_network or cistarget")
+            raise ValueError("unsupported analysis resource kind")
     except Exception:
         shutil.rmtree(destination_dir, ignore_errors=True)
         raise

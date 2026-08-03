@@ -608,6 +608,22 @@ body.flybase-ui-minimal:not(.flybase-advanced-open) .bp3-overlay[data-flybase-su
   border-color: rgba(98, 212, 198, 0.46) !important;
 }
 
+.flybase-zoom-controls {
+  display: inline-flex;
+  align-self: flex-end;
+  gap: 4px;
+}
+
+.flybase-zoom-controls button {
+  min-width: 32px;
+  padding: 0 8px;
+  border-color: rgba(98, 212, 198, 0.46) !important;
+}
+
+.flybase-zoom-reset {
+  font-size: 11px;
+}
+
 .flybase-label-toggle[aria-pressed="true"] {
   background: #183f3b !important;
   border-color: var(--fly-accent) !important;
@@ -665,7 +681,12 @@ body.flybase-ui-minimal:not(.flybase-advanced-open) .bp3-overlay[data-flybase-su
   }
 
   .flybase-label-toggle,
+  .flybase-zoom-controls,
   .flybase-advanced-toggle {
     align-self: stretch;
+  }
+
+  .flybase-zoom-controls button {
+    flex: 1;
   }
 }

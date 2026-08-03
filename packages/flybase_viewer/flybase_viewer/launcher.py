@@ -175,13 +175,18 @@ class LocalProcessViewerLauncher(ViewerLauncher):
         log = Path(spec.log_path)
         log.parent.mkdir(parents=True, exist_ok=True)
         fh = log.open("w", encoding="utf-8")
-        proc = subprocess.Popen(
-            spec.command,
-            env={**os.environ, **spec.env},
-            stdout=fh,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,  # detach into its own process group
-        )
+        try:
+            proc = subprocess.Popen(
+                spec.command,
+                env={**os.environ, **spec.env},
+                stdout=fh,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,  # detach into its own process group
+            )
+        finally:
+            # Popen duplicates the descriptor for the child. Keep no parent
+            # handle around so repeated viewer launches do not leak handles.
+            fh.close()
         return f"pid-{proc.pid}"
 
     def stop(self, job_id: str) -> None:

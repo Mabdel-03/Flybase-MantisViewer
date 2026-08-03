@@ -29,6 +29,7 @@ import type {
   UploadInspection,
   ViewerSession,
   AssistantResponse,
+  AssistantProgressEvent,
   GeneBag,
 } from "./types";
 
@@ -132,6 +133,7 @@ export const api = {
 
   listDatasets: () => req<Dataset[]>("GET", "/api/datasets"),
   getDataset: (id: string) => req<Dataset>("GET", `/api/datasets/${id}`),
+  archiveDataset: (id: string) => req<{ dataset_id: string; status: string }>("POST", `/api/datasets/${id}/archive`),
 
   listAnalysisCapabilities: () => req<AnalysisCapability[]>("GET", "/api/analysis/capabilities"),
   getAnalysisProfile: (datasetId: string) =>
@@ -147,9 +149,9 @@ export const api = {
   },
   listAnalysisResources: (organism?: string) =>
     req<AnalysisResource[]>("GET", `/api/analysis/resources${organism ? `?organism=${encodeURIComponent(organism)}` : ""}`),
-  createAnalysisResource: (input: { name: string; organism: string; version: string; geneIdNamespace: string; file: File }) => {
+  createAnalysisResource: (input: { name: string; organism: string; version: string; geneIdNamespace: string; file: File; kind?: "tf_network" | "cistarget" | "gene_sets" | "gene_set" | "pathway" | "go" | "ligand_receptor" | "ligand-receptor" | "cell_communication" }) => {
     const body = new FormData();
-    body.append("name", input.name); body.append("kind", "tf_network"); body.append("organism", input.organism);
+    body.append("name", input.name); body.append("kind", input.kind ?? "tf_network"); body.append("organism", input.organism);
     body.append("version", input.version); body.append("gene_id_namespace", input.geneIdNamespace); body.append("file", input.file);
     return reqForm<AnalysisResource>("/api/analysis/resources", body);
   },
@@ -179,8 +181,57 @@ export const api = {
     page?: string;
     history?: { role: "user" | "assistant"; content: string }[];
     map_context?: Record<string, unknown>;
+    agent_mode?: "auto" | "in_loop";
   }) =>
     req<AssistantResponse>("POST", "/api/assistant/chat", payload),
+  assistantChatStream: async (
+    payload: {
+      message: string;
+      dataset_id?: string;
+      page?: string;
+      history?: { role: "user" | "assistant"; content: string }[];
+      map_context?: Record<string, unknown>;
+      agent_mode?: "auto" | "in_loop";
+    },
+    onEvent: (event: AssistantProgressEvent) => void,
+  ): Promise<AssistantResponse> => {
+    const res = await fetch("/api/assistant/chat/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Flybase-Project": devProject,
+        "X-Flybase-User": devUser,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+    if (!res.body) throw new Error("Assistant stream was empty");
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let final: AssistantResponse | null = null;
+    while (true) {
+      const chunk = await reader.read();
+      buffer += decoder.decode(chunk.value ?? new Uint8Array(), { stream: !chunk.done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line) as AssistantProgressEvent;
+        onEvent(event);
+        if (event.type === "response" && event.result) {
+          final = event.result as unknown as AssistantResponse;
+        }
+      }
+      if (chunk.done) break;
+    }
+    if (!final) throw new Error("Assistant did not return a final response");
+    return final;
+  },
+  assistantApprove: (approval_id: string, approved: boolean) =>
+    req<Record<string, unknown>>("POST", "/api/assistant/approve", { approval_id, approved }),
   listBags: (datasetId?: string) =>
     req<GeneBag[]>("GET", `/api/bags${datasetId ? `?dataset_id=${encodeURIComponent(datasetId)}` : ""}`),
+  createGeneBag: (input: { name: string; genes: string[]; description?: string; dataset_id?: string }) =>
+    req<GeneBag>("POST", "/api/bags", { ...input, source: "manual" }),
 };

@@ -54,7 +54,7 @@ def register_local_path(session: Session, *, project_id: str, user_id: str, loca
             continue
         # Guard: no symlink escaping the source root.
         real = f.resolve()
-        if src.is_dir() and not str(real).startswith(str(src)):
+        if src.is_dir() and not real.is_relative_to(src):
             raise ValueError(f"symlink escapes upload root: {f}")
         rel = str(f.relative_to(src)) if src.is_dir() else f.name
         size = f.stat().st_size

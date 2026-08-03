@@ -240,6 +240,23 @@ export interface AssistantResponse {
   provider_error?: string;
   suggestions: string[];
   context: { page: string | null; dataset_id: string | null; map_context?: Record<string, unknown> };
+  reasoning?: string | null;
+  planner?: Record<string, unknown> | null;
+  critic?: Record<string, unknown> | null;
+  pending_approval?: { approval_id: string; tool_name: string } | null;
+}
+
+export interface AssistantProgressEvent {
+  type: "started" | "plan" | "tool_start" | "tool_result" | "approval_required" | "complete" | "response" | "error";
+  name?: string;
+  label?: string;
+  arguments?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+  plan?: Record<string, unknown>;
+  approval_id?: string;
+  message?: string;
+  tool_count?: number;
+  response?: AssistantResponse & { message_id?: string };
 }
 
 export interface GeneBag {

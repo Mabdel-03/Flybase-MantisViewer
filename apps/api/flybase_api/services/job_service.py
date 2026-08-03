@@ -59,11 +59,18 @@ from ..models.db_models import (
 from . import dataset_service
 from .upload_service import upload_source_dir
 
-# Absolute proc-env python for the heavy run-plan body (the API env lacks scanpy).
-_PROC_PY = os.environ.get(
-    "FLYBASE_PROC_PYTHON",
-    "/orcd/data/lhtsai/001/om2/mabdel03/conda_envs/flybase-proc/bin/python",
-)
+# Absolute proc-env python for the heavy processing body (the API env lacks scanpy).
+# Prefer FLYBASE_PROC_PYTHON; relative paths are resolved against the
+# project root (deduced from __file__) so that `.venv\Scripts\python.exe`
+# always means the root venv, never the nested `apps/api/.venv`.
+# If nothing is configured, fall back to sys.executable (the Python that is
+# running this API process).
+import sys as _sys
+
+_DEFAULT_PROC_PY = getattr(_sys, "executable", None) or "python"
+
+# Project root: apps/api/flybase_api/services/job_service.py -> parents[4]
+_PROJECT_ROOT = Path(__file__).resolve().parents[4]
 _modular_monitor_started = False
 _modular_monitor_lock = threading.Lock()
 _modular_job_locks: dict[str, threading.Lock] = {}
@@ -122,7 +129,20 @@ def _find_marker(upload: Upload) -> str | None:
 
 
 def _proc_python() -> str:
-    return os.environ.get("FLYBASE_PROC_PYTHON", _PROC_PY)
+    raw = os.environ.get("FLYBASE_PROC_PYTHON")
+    if raw and raw.strip():
+        path = Path(raw.strip())
+        if not path.is_absolute():
+            # Resolve relative paths against the project root so that
+            # `.venv\Scripts\python.exe` always points to the repo root
+            # venv, never to a nested `apps/api/.venv`.
+            path = _PROJECT_ROOT / path
+        resolved = str(path.resolve())
+        if Path(resolved).exists():
+            return resolved
+    # Fall back to sys.executable (the Python running this API process),
+    # which is the root venv and always has the SDK installed.
+    return _DEFAULT_PROC_PY
 
 
 def create_and_run_job(
@@ -182,7 +202,7 @@ def create_and_run_job(
     plan_json.write_text(json.dumps(plan_payload), encoding="utf-8")
 
     cmd = [
-        _PROC_PY, "-m", "flybase_pipeline_sdk.cli", "run-plan",
+        _proc_python(), "-m", "flybase_pipeline_sdk.cli", "run-plan",
         "--plan", str(plan_json), "--input", str(input_h5ad),
         "--out-dir", str(run_dir / "outputs"), "--config-root", str(settings.config_dir),
     ]
@@ -490,16 +510,49 @@ def _execute_candidate_body(*, session: Session, job: ProcessingJob, plan: Proce
                             artifacts_dir: Path, log_path: Path) -> tuple[dict, Path, str]:
     """Execute a catalog runner and return its evidence plus immutable checkpoint."""
     artifacts_dir.mkdir(parents=True, exist_ok=True)
-    if section.module_id == "input_validation" and input_checkpoint.suffix.lower() != ".h5ad":
-        summary = artifacts_dir / "input_summary.json"
-        summary.write_text(json.dumps({
-            "source": str(input_checkpoint), "exists": input_checkpoint.exists(),
-            "fastq_samples": _fastq_sample_ids(upload_source_dir(upload)),
-        }, indent=2), encoding="utf-8")
-        return ({"metrics": {"contract_ok": input_checkpoint.exists()}, "artifacts": [{
-            "kind": "report_json", "display_name": "Input summary",
-            "path": str(summary), "mime_type": "application/json",
-        }]}, input_checkpoint, "checkpoint_input")
+    if section.module_id == "input_validation":
+        if input_checkpoint.suffix.lower() != ".h5ad":
+            # Non-h5ad checkpoint (10x directory, FASTQ bundle) — just check file exists.
+            summary = artifacts_dir / "input_summary.json"
+            summary.write_text(json.dumps({
+                "source": str(input_checkpoint), "exists": input_checkpoint.exists(),
+                "fastq_samples": _fastq_sample_ids(upload_source_dir(upload)),
+            }, indent=2), encoding="utf-8")
+            return ({"metrics": {"contract_ok": input_checkpoint.exists()}, "artifacts": [{
+                "kind": "report_json", "display_name": "Input summary",
+                "path": str(summary), "mime_type": "application/json",
+            }]}, input_checkpoint, "checkpoint_input")
+        # h5ad input: run validate_input in-process — no CLI subprocess needed.
+        try:
+            import anndata as ad
+            from flybase_pipeline_sdk.stages.base import StageConfig
+            from flybase_pipeline_sdk.stages.validate_input import validate_input
+            from flybase_pipeline_sdk.presets import resolve_preset
+
+            preset = resolve_preset(plan.preset_id, root=load_settings().config_dir)
+            adata = ad.read_h5ad(input_checkpoint)
+            n_obs_before = int(adata.n_obs)
+            adata = validate_input(
+                adata,
+                StageConfig(stage="validate_input", preset=preset, params={},
+                            artifacts_dir=str(artifacts_dir)),
+            )
+            output_h5ad = candidate_dir / "checkpoint.h5ad"
+            output_h5ad.parent.mkdir(parents=True, exist_ok=True)
+            adata.write_h5ad(output_h5ad)
+            from flybase_pipeline_sdk.diagnostics import generate_section_diagnostics
+            artifacts, metrics = generate_section_diagnostics(
+                "input_validation", adata, str(artifacts_dir), n_before=n_obs_before
+            )
+            metrics["contract_ok"] = bool(adata.n_obs and adata.n_vars)
+            metrics.setdefault("validation_problems",
+                               adata.uns.get("flybase_intake", {}).get("validation_problems", []))
+            result = {"output_h5ad": str(output_h5ad), "artifacts": artifacts, "metrics": metrics}
+            result_path = artifacts_dir / "section_result.json"
+            result_path.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+            return result, output_h5ad, "checkpoint_h5ad"
+        except Exception as exc:
+            raise RuntimeError(f"input validation failed: {exc}") from exc
     if section.module_id == "quantification":
         checkpoint, artifacts = _run_cellranger_candidate(
             session, job, plan, upload, params, candidate_dir, log_path
@@ -535,7 +588,17 @@ def _execute_candidate_body(*, session: Session, job: ProcessingJob, plan: Proce
                     "--config-root", str(load_settings().config_dir)]
     completed = _run_logged(command, log_path)
     if completed.returncode != 0:
-        raise RuntimeError(f"section command exited {completed.returncode}")
+        tail = ""
+        if log_path.exists():
+            try:
+                lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                tail = "\n".join(lines[-20:]) if lines else "(empty log)"
+            except OSError:
+                tail = "(could not read log)"
+        raise RuntimeError(
+            f"section command exited {completed.returncode}"
+            + (f"; log tail:\n{tail}" if tail else "")
+        )
     result_path = artifacts_dir / "section_result.json"
     if not result_path.exists():
         raise RuntimeError("section produced no section_result.json")

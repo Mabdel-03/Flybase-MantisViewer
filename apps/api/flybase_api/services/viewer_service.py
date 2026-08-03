@@ -187,7 +187,7 @@ def _ensure_minimal_sidecar(
     if (sidecar_dir / "minimal_schema.json").exists():
         return True
     sidecar_dir.mkdir(parents=True, exist_ok=True)
-    builder = Path(__file__).resolve().parents[3] / "Serving" / "build_minimal_umap_sidecar.py"
+    builder = _REPO_ROOT / "Serving" / "build_minimal_umap_sidecar.py"
     embedding_arg = (embedding_name or "umap").removeprefix("X_")
     cmd = [
         sys.executable,
@@ -216,6 +216,45 @@ def _ensure_minimal_sidecar(
         return False
 
 
+# Project root deduced from this file's location.
+# apps/api/flybase_api/services/viewer_service.py -> parents[4] = project root.
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _resolve_artifact_path(rel: str | Path) -> Path:
+    """Resolve a relative artifact path to an absolute, existing path.
+
+    After the ``data_root()`` fix (always absolute), artifact paths are stored
+    as absolute paths.  Older records may still hold relative paths in two
+    formats:
+
+    * ``"runs/..."`` — relative to data_root (pre-July-2026)
+    * ``"data/runs/..."`` — includes the data_root basename (``"./data"`` from
+      a processing subprocess that ran before the data_root fix)
+
+    Two candidates cover both formats; the band-aid ``apps/api/`` and CWD
+    fallbacks are no longer needed because files were consolidated under
+    ``data/runs/``.
+    """
+    p = Path(rel)
+    if p.is_absolute():
+        return p.resolve()
+    settings = load_settings()
+    dr = settings.data_root
+    # Candidate 1: data_root-relative (handles old "runs/..." paths)
+    resolved = (dr / p).resolve()
+    if resolved.exists():
+        return resolved
+    # Candidate 2: paths stored as "data/runs/..." already include the
+    # data_root basename — try resolving relative to data_root's parent.
+    resolved = (dr.parent / p).resolve()
+    if resolved.exists():
+        return resolved
+    # Nothing exists yet — return data_root-relative so the caller gets a
+    # predictable error path.
+    return (dr / p).resolve()
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -225,12 +264,7 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
     viewer_h5ad = dataset.viewer_h5ad_artifact_id
     if not viewer_h5ad:
         raise ValueError(f"dataset {dataset.dataset_id} has no viewer H5AD")
-    # Resolve relative artifact paths against data_root so cellxgene gets an
-    # absolute path regardless of the API process's CWD.
-    p = Path(viewer_h5ad)
-    if not p.is_absolute():
-        p = load_settings().data_root / p
-    viewer_h5ad = str(p.resolve())
+    viewer_h5ad = str(_resolve_artifact_path(viewer_h5ad))
 
     store = DbSessionStore(session)
     existing = store.active_session_for_dataset(dataset.dataset_id)
@@ -257,8 +291,7 @@ def open_session(session: Session, dataset: Dataset) -> ViewerSession:
         stain, subset = _stain_subset_fields(dataset)
         sidecar_dir: Path | None = None
         if dataset.sidecar_artifact_id:
-            p = Path(dataset.sidecar_artifact_id)
-            sidecar_dir = p if p.is_absolute() else load_settings().data_root / p
+            sidecar_dir = _resolve_artifact_path(dataset.sidecar_artifact_id)
         else:
             sidecar_dir = Path(viewer_h5ad).parent / "minimal_umap"
         if not (sidecar_dir / "minimal_schema.json").exists():
@@ -333,12 +366,11 @@ def stop_session(session: Session, row: ViewerSession) -> None:
     proc = None
     ds = session.get(Dataset, row.dataset_id)
     if ds and ds.viewer_h5ad_artifact_id:
-        p = Path(ds.viewer_h5ad_artifact_id)
-        h5ad_key = str(p.resolve()) if p.is_absolute() else str(load_settings().data_root / p)
+        h5ad_key = str(_resolve_artifact_path(ds.viewer_h5ad_artifact_id))
         proc = _registry.get(h5ad_key)
     if proc and proc.pid is not None:
         LocalProcessViewerLauncher().stop(f"pid-{proc.pid}")
-        _registry.pop(ds.viewer_h5ad_artifact_id, None)
+        _registry.pop(h5ad_key, None)
     row.status = "stopped"
     session.add(row)
     session.commit()

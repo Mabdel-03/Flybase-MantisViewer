@@ -76,7 +76,10 @@ def _restore_viewer_registry() -> None:
                     from .models.db_models import Dataset as _DS
                     ds = db.get(_DS, row.dataset_id)
                     if ds and ds.viewer_h5ad_artifact_id:
-                        _registry[ds.viewer_h5ad_artifact_id] = ViewerProc(
+                        from .services.viewer_service import _resolve_artifact_path
+
+                        h5ad_key = str(_resolve_artifact_path(ds.viewer_h5ad_artifact_id))
+                        _registry[h5ad_key] = ViewerProc(
                             origin=origin, port=0, pid=None
                         )
                     # Restore active viewer pointer (last ready session wins)

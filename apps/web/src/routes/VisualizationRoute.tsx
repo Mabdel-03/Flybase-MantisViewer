@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/apiClient";
 import type { Dataset } from "../lib/types";
 
@@ -34,6 +34,11 @@ export function VisualizationRoute() {
 }
 
 function DatasetCard({ dataset }: { dataset: Dataset }) {
+  const queryClient = useQueryClient();
+  const archive = useMutation({
+    mutationFn: () => api.archiveDataset(dataset.dataset_id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["datasets"] }),
+  });
   return (
     <div className="panel stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
@@ -47,20 +52,23 @@ function DatasetCard({ dataset }: { dataset: Dataset }) {
         <span>{dataset.n_obs.toLocaleString()} cells</span>
         <span>{dataset.n_vars.toLocaleString()} genes</span>
       </div>
-      <Link
-        to={`/view/${dataset.dataset_id}`}
-        className="primary"
-        style={{
-          textAlign: "center",
-          textDecoration: "none",
-          padding: "8px 14px",
-          borderRadius: 6,
-          color: "#001",
-          fontWeight: 600,
-        }}
-      >
-        Open in viewer
-      </Link>
+      <div className="row" style={{ gap: 8 }}>
+        <Link
+          to={`/view/${dataset.dataset_id}`}
+          className="primary"
+          style={{ flex: 1, textAlign: "center", textDecoration: "none", padding: "8px 14px", borderRadius: 6, color: "#001", fontWeight: 600 }}
+        >
+          Open in viewer
+        </Link>
+        <button
+          onClick={() => { if (window.confirm(`Archive “${dataset.name}”?`)) archive.mutate(); }}
+          disabled={archive.isPending}
+          title="Hide this dataset from the active registry"
+        >
+          {archive.isPending ? "Archiving…" : "Archive"}
+        </button>
+      </div>
+      {archive.error && <span className="small" style={{ color: "var(--fly-danger)" }}>{String(archive.error)}</span>}
     </div>
   );
 }

@@ -37,10 +37,15 @@ class Settings:
     api_port: int
     openrouter_api_key: str = ""
     openrouter_model: str = "~openai/gpt-latest"
+    openrouter_fast_model: str = ""
+    openrouter_quality_model: str = ""
+    openrouter_routing_mode: str = "balanced"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_site_url: str = ""
     openrouter_app_name: str = "Flybase Platform"
-    openrouter_reasoning_effort: str = "medium"
+    # Provider reasoning is opt-in because it can increase latency and token cost.
+    # The assistant still shows its deterministic plan and tool trace by default.
+    openrouter_reasoning_effort: str = ""
     openrouter_timeout_seconds: float = 45.0
     openrouter_max_tool_rounds: int = 8
     openrouter_max_tokens: int = 2048
@@ -89,10 +94,13 @@ def load_settings() -> Settings:
         serve_web=env.get("FLYBASE_SERVE_WEB", "1") not in ("0", "false", "False"),
         openrouter_api_key=env.get("OPENROUTER_API_KEY", ""),
         openrouter_model=env.get("OPENROUTER_MODEL", "~openai/gpt-latest"),
+        openrouter_fast_model=env.get("OPENROUTER_FAST_MODEL", "").strip(),
+        openrouter_quality_model=env.get("OPENROUTER_QUALITY_MODEL", "").strip(),
+        openrouter_routing_mode=env.get("OPENROUTER_ROUTING_MODE", "balanced").strip().lower(),
         openrouter_base_url=env.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
         openrouter_site_url=env.get("OPENROUTER_SITE_URL", ""),
         openrouter_app_name=env.get("OPENROUTER_APP_NAME", "Flybase Platform"),
-        openrouter_reasoning_effort=env.get("OPENROUTER_REASONING_EFFORT", "medium"),
+        openrouter_reasoning_effort=env.get("OPENROUTER_REASONING_EFFORT", "").strip(),
         openrouter_timeout_seconds=float(env.get("OPENROUTER_TIMEOUT_SECONDS", "45")),
         openrouter_max_tool_rounds=_safe_int(env.get("OPENROUTER_MAX_TOOL_ROUNDS"), 8),
         openrouter_max_tokens=_safe_int(env.get("OPENROUTER_MAX_TOKENS"), 2048),

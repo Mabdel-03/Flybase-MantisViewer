@@ -374,9 +374,67 @@ class ViewerSession(SQLModel, table=True):
     last_accessed_at: Optional[datetime] = None
 
 
+class ScientificSession(SQLModel, table=True):
+    """Persistent scientific memory for one dataset+user research session."""
+
+    __tablename__ = "scientific_sessions"
+    __table_args__ = (Index("ix_sci_session_ds_user", "dataset_id", "user_id"),)
+    id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    user_id: str = Field(index=True)
+    state: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: Optional[datetime] = None
+
+
+class Finding(SQLModel, table=True):
+    """A structured scientific observation produced by an analysis."""
+
+    __tablename__ = "findings"
+    __table_args__ = (Index("ix_findings_ds_category", "dataset_id", "category"),)
+    id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    scientific_session_id: Optional[str] = Field(default=None, foreign_key="scientific_sessions.id", index=True)
+    source_analysis_id: Optional[str] = Field(default=None, foreign_key="analysis_runs.analysis_run_id", index=True)
+    category: str = Field(index=True)  # "pathway", "cell_type", "gene", "proportion", "tf", "regulon"
+    entity: str  # e.g. "Notch signaling", "Enteroblast"
+    direction: str = ""  # "upregulated", "downregulated", "increased", "decreased", "unchanged"
+    confidence: float = 0.5
+    evidence: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    source: str = "auto"  # "auto" (extracted from analysis), "manual" (user-created via hypothesis)
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class EvidenceEdge(SQLModel, table=True):
+    """A relationship edge in the scientific evidence graph.
+
+    Examples:
+    - gene=Notch → belongs_to → pathway=Notch signaling
+    - finding=id1 → supports → hypothesis=id2
+    - cell_type=Enteroblast → affected_by → condition=mutant
+    """
+
+    __tablename__ = "evidence_edges"
+    __table_args__ = (Index("ix_evidence_edges_src", "source_type", "source_id"),)
+    id: str = Field(primary_key=True)
+    dataset_id: str = Field(foreign_key="datasets.dataset_id", index=True)
+    project_id: str = Field(foreign_key="projects.project_id", index=True)
+    source_type: str  # "gene", "pathway", "cell_type", "finding", "hypothesis", "analysis"
+    source_id: str  # entity name or ID
+    relationship: str  # "belongs_to", "supports", "contradicts", "affected_by", "causes", "associated_with"
+    target_type: str
+    target_id: str
+    confidence: float = 0.5
+    evidence: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
 ALL_TABLES = [
     Project, Upload, UploadFile, UploadInspection, DatasetInput, ReferenceGenome,
     MarkerFile, ProcessingPlan, ProcessingJob, JobEvent, ProcessingTaskRun,
     ProcessingSweepCandidate, ProcessingDecision, Artifact, Dataset,
-    MetadataAttachment, AnalysisResource, AnalysisRun, AnalysisEvent, AnalysisCache, ViewerSession,
+    MetadataAttachment, AnalysisResource, AnalysisRun, AnalysisEvent, AnalysisCache,
+    ViewerSession, GeneBag, ScientificSession, Finding, EvidenceEdge,
 ]
